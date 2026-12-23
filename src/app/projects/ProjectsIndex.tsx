@@ -1,10 +1,12 @@
 'use client'
 
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState, type PointerEvent, type ReactNode } from 'react'
+import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
 import projects, { type Project } from '@/data/projects'
 import { PageHead } from '@/components/ui/PageHead'
 import { Plate } from '@/components/ui/Plate'
+import { imageSize } from '@/components/ui/imageSizes'
 import { ProjectLink, useWithEra } from '@/components/ui/ProjectLink'
 import { madeAt } from '@/components/ui/career'
 import { filedUnder, formatYears, orderedProjects, summaryOf } from '@/components/ui/projectList'
@@ -153,7 +155,7 @@ export function ProjectsList({
           )}
         </p>
 
-        <ol>
+        <Previewed>
           {years.map(({ year, projects }) => (
             <li
               key={year ?? 'undated'}
@@ -164,15 +166,59 @@ export function ProjectsList({
               </h2>
               <ol className="divide-y divide-[var(--rule-soft)]">
                 {projects.map((project) => (
-                  <li key={project.id}>
+                  <li key={project.id} data-preview={project.slug}>
                     <ProjectRow project={project} />
                   </li>
                 ))}
               </ol>
             </li>
           ))}
-        </ol>
+        </Previewed>
       </section>
+    </>
+  )
+}
+
+/**
+ * The list, with the picture of the row under the mouse shown large and whole
+ * in the margin. Touch screens and narrow windows never see it (.preview in
+ * globals.css), and it only repeats what the row already shows.
+ */
+function Previewed({ children }: { children: ReactNode }) {
+  const [shown, setShown] = useState<Project | null>(null)
+  const [on, setOn] = useState(false)
+
+  const over = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return
+    const slug = (e.target as Element).closest<HTMLElement>('[data-preview]')?.dataset.preview
+    const project = projects.find((p) => p.slug === slug)
+    // The last picture stays while it fades out.
+    if (project) setShown(project)
+    setOn(Boolean(project))
+  }
+
+  const size = shown && imageSize(shown.imageUrl)
+  return (
+    <>
+      <ol onPointerOver={over} onPointerLeave={() => setOn(false)}>
+        {children}
+      </ol>
+      <div aria-hidden className="preview" data-on={on || undefined}>
+        {shown && size && (
+          <span className="plate">
+            <Image
+              key={shown.slug}
+              src={shown.imageUrl}
+              alt=""
+              width={size.width}
+              height={size.height}
+              sizes="30rem"
+              className="max-h-[50svh] w-full bg-[var(--plaster-lift)] object-contain"
+            />
+            <span className="plate__marks" />
+          </span>
+        )}
+      </div>
     </>
   )
 }

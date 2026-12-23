@@ -12,22 +12,18 @@ import { useState } from 'react'
  * shape fills it, anything else is shown whole, and the space around it takes
  * the colour of the picture's own edge. It is read off the picture as it
  * loads, so a new project needs no extra settings.
+ *
+ * Decorative: it always sits beside the title of what it shows.
  */
 export function Plate({
   src,
-  alt = '',
   sizes,
   aspect = '16 / 10',
-  priority = false,
-  marks = true,
   className = '',
 }: {
   src: string
-  alt?: string
   sizes: string
   aspect?: string
-  priority?: boolean
-  marks?: boolean
   className?: string
 }) {
   const [whole, setWhole] = useState<{ edge?: string } | null>(null)
@@ -43,15 +39,14 @@ export function Plate({
       <span className="plate__frame" style={{ aspectRatio: aspect, backgroundColor: whole?.edge }}>
         <Image
           src={src}
-          alt={alt}
+          alt=""
           fill
           sizes={sizes}
-          priority={priority}
           onLoad={(e) => onLoad(e.currentTarget)}
           className={whole ? 'object-contain' : 'object-cover'}
         />
       </span>
-      {marks && <span aria-hidden className="plate__marks" />}
+      <span aria-hidden className="plate__marks" />
     </span>
   )
 }

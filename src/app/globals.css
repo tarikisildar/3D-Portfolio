@@ -2,7 +2,7 @@
 
 /* Tailwind v4 loads plugins from CSS. The `plugins: [typography]` entry in the
    old tailwind.config.js was silently ignored, so every `prose` class in the
-   blog and in ProjectCard rendered unstyled. */
+   blog rendered unstyled. */
 @plugin "@tailwindcss/typography";
 
 /* Neutralise the `dark:` variant.
@@ -59,7 +59,8 @@
      you whose room it is beats a room alone. Phones get less still, because
      the rooms are wide and low and a tall frame is mostly empty background
      above the half-height walls. */
-  --stage-h: 52svh;
+  --stage-max: 52svh;
+  --stage-h: var(--stage-max);
 
   /* `primary` is kept as an alias so the ~57 existing bg-primary/text-primary
      usages keep resolving while pages are migrated. It points at ink, not at
@@ -571,14 +572,34 @@
   color: var(--ink-soft);
 }
 
-/* A hairline that reads as a drawing rule rather than a divider. */
-.u-rule {
-  border-color: var(--rule-soft);
-}
-
 @media (min-width: 768px) {
   :root {
-    --stage-h: 66svh;
+    --stage-max: 66svh;
+  }
+}
+
+/* Home is about the room; a section is about its content, and a single project
+   or post more so. The canvas keeps its full height behind (--stage-max) and
+   the camera re-centres what is left in view, so nothing is resized. The page
+   colours are kept under a second name, for what the night stage draws in
+   them. */
+[data-stage] {
+  display: contents;
+  --page-plaster: var(--plaster);
+  --page-ink: var(--ink);
+}
+[data-stage="section"] {
+  --stage-h: 44svh;
+}
+[data-stage="detail"] {
+  --stage-h: 36svh;
+}
+@media (min-width: 768px) {
+  [data-stage="section"] {
+    --stage-h: 50svh;
+  }
+  [data-stage="detail"] {
+    --stage-h: 38svh;
   }
 }
 
@@ -649,7 +670,9 @@ html {
   outline: 2px solid var(--live-ink);
   outline-offset: 3px;
 }
-main:focus {
+/* Places focus is sent to, not controls. */
+main:focus,
+h1:focus {
   outline: none;
 }
 
@@ -689,6 +712,8 @@ main:focus {
   text-decoration-thickness: 1.5px;
   text-underline-offset: 0.28em;
   transition: color 150ms ease;
+  /* Room for a thumb. On an inline link this moves nothing around it. */
+  padding-block: 0.3rem;
 }
 .u-link:hover {
   color: var(--live-ink);
@@ -820,6 +845,346 @@ main:focus {
 }
 
 /* ---------------------------------------------------------------------------
+   Pictures that do something: the clip a project opens with, a figure that
+   opens full size, and the large picture beside the projects index.
+--------------------------------------------------------------------------- */
+.lead__controls {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: flex;
+  gap: 1px;
+}
+/* On a still the button goes right: covers keep their logo on the left. */
+.lead__controls[data-still] {
+  left: auto;
+  right: 0;
+}
+.lead__controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  padding: 0 1rem;
+  background: var(--plaster);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.lead__controls button:hover {
+  background: var(--ink);
+  color: var(--plaster);
+}
+.lead__controls button:focus-visible {
+  outline-offset: -4px;
+}
+
+.enlarge {
+  position: relative;
+  display: block;
+  width: 100%;
+  cursor: zoom-in;
+}
+.enlarge__hint {
+  position: absolute;
+  right: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  background: var(--plaster);
+  color: var(--ink);
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.enlarge:hover .enlarge__hint {
+  background: var(--ink);
+  color: var(--plaster);
+}
+
+.viewer {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--plaster);
+  color: var(--ink);
+  overflow: hidden;
+}
+.viewer[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+/* On body, not html: with both set, body turns into a scroller of its own and
+   the page loses its place. */
+body:has(.viewer[open]) {
+  overflow: hidden;
+}
+.viewer__bar {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--ink);
+  font-size: 0.9375rem;
+}
+.viewer__bar p {
+  flex: 1;
+  min-width: 0;
+  margin: 0.5rem 1rem;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.viewer__bar button {
+  flex: none;
+  align-self: stretch;
+  min-height: 3rem;
+  padding: 0 1rem;
+  border-left: 1px solid var(--rule-soft);
+}
+.viewer__bar button:hover {
+  background: var(--ink);
+  color: var(--plaster);
+}
+.viewer__bar button:focus-visible {
+  outline-offset: -4px;
+}
+.viewer__sheet {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: clamp(0.75rem, 2.5vw, 2rem);
+  overflow: auto;
+  cursor: zoom-out;
+}
+.viewer__sheet img {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: calc(100dvh - 3rem - 2 * clamp(0.75rem, 2.5vw, 2rem));
+  cursor: default;
+}
+/* `safe`: a picture wider than the screen must still scroll to its left edge. */
+.viewer__sheet[data-actual] {
+  place-items: safe center;
+}
+.viewer__sheet[data-actual] img {
+  max-width: none;
+  max-height: none;
+}
+
+/* Projects index: the picture of the row under the pointer, large, in the
+   margin the years leave empty. Mouse only, and only where there is a margin. */
+.preview {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 1280px) {
+  .preview {
+    --w: min(30rem, calc(17rem + (100vw - 72rem) / 2));
+    position: fixed;
+    z-index: 20;
+    left: calc(max(0px, (100vw - 72rem) / 2) + 1.5rem + 17rem - var(--w));
+    bottom: calc(var(--rail-h) + 1.75rem);
+    width: calc(var(--w) - 1.5rem);
+    display: block;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 160ms ease;
+  }
+  .preview[data-on] {
+    opacity: 1;
+    /* Crossing the list on the way elsewhere should not flash pictures. */
+    transition-delay: 120ms;
+  }
+}
+
+/* A post in a list. The title's link is stretched over the row, so the days
+   of a travel log can be links of their own on top of it. */
+.post-row {
+  position: relative;
+}
+.post-row__link {
+  transition: color 150ms ease;
+}
+.post-row__link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.post-row:hover .post-row__link {
+  color: var(--live-ink);
+}
+.post-row__link:focus-visible {
+  outline: none;
+}
+.post-row__link:focus-visible::after {
+  outline: 2px solid var(--live-ink);
+  outline-offset: 3px;
+}
+
+/* ---------------------------------------------------------------------------
+   Route sheet: a travel log as a dimension line, one tick per day. Rows are
+   photo, line, day, place; columns come from RouteSheet.tsx.
+--------------------------------------------------------------------------- */
+.route {
+  --day: 8.5rem;
+  --gap: 3rem;
+  /* Room for the first tick's slant and for focus rings inside the scroller. */
+  margin: 0 -0.5rem;
+  padding: 0.25rem 0.5rem 0.5rem;
+  overflow-x: auto;
+}
+.route ol {
+  display: grid;
+  grid-template-rows: auto auto auto auto;
+}
+.route li {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+}
+.route__day {
+  min-width: var(--day);
+}
+.route__day a {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  justify-items: start;
+  align-content: start;
+}
+.route__photo {
+  position: relative;
+  grid-row: 1;
+  align-self: end;
+  width: 7rem;
+  aspect-ratio: 4 / 5;
+  margin-bottom: 0.75rem;
+  overflow: hidden;
+  background: var(--plaster-deep);
+}
+.route__photo img {
+  object-fit: cover;
+}
+/* The line and its tick are drawn at the top of the label row. */
+.route__label {
+  position: relative;
+  grid-row: 3;
+  padding: 0.8rem 0.75rem 0 0;
+  white-space: nowrap;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  font-variation-settings: "wdth" 104, "wght" 600;
+}
+.route__day a::before,
+.route__break::before {
+  content: "";
+  grid-row: 2;
+  align-self: center;
+  justify-self: stretch;
+  height: 1.5px;
+  background: var(--ink);
+}
+.route li:last-child a::before {
+  background: none;
+}
+.route__day a::after {
+  content: "";
+  grid-row: 2;
+  grid-column: 1;
+  align-self: center;
+  width: 15px;
+  height: 1.5px;
+  margin-left: -7.5px;
+  background: var(--ink);
+  transform: rotate(-52deg);
+}
+.route__day a::before {
+  grid-column: 1;
+}
+.route__date {
+  margin-left: 0.4em;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  font-variation-settings: "wdth" 96, "wght" 450;
+}
+.route__place {
+  grid-row: 4;
+  max-width: 11rem;
+  padding-right: 0.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+/* More than a day there: as wide as the stay, without widening its first day. */
+.route__place[data-stay] {
+  contain: inline-size;
+  width: calc(var(--stay) * 100%);
+  max-width: none;
+}
+/* The line is interrupted, as on a drawing, for days with no entry. */
+.route__break::before {
+  height: 9px;
+  background:
+    linear-gradient(var(--ink) 0 0) 0 50% / calc(50% - 5px) 1.5px no-repeat,
+    linear-gradient(var(--ink) 0 0) 100% 50% / calc(50% - 5px) 1.5px no-repeat,
+    linear-gradient(115deg, transparent 44%, var(--ink) 44% 56%, transparent 56%) 50% 50% / 10px 9px no-repeat;
+}
+.route__day a:hover {
+  color: var(--live-ink);
+}
+.route__day a:hover::after {
+  height: 3px;
+  background: var(--live);
+}
+
+.route[data-size="dense"] {
+  --day: 2.375rem;
+  --gap: 2rem;
+}
+.route[data-size="dense"] .route__photo {
+  width: 2rem;
+  margin-bottom: 0.625rem;
+}
+.route[data-size="dense"] .route__label {
+  font-size: 0.8125rem;
+}
+
+.route[data-size="small"] {
+  --day: 2.25rem;
+  --gap: 1.75rem;
+  position: relative;
+  z-index: 1;
+  width: fit-content;
+  max-width: calc(100% + 1rem);
+  margin-top: 0.75rem;
+}
+.route[data-size="small"] ol {
+  min-width: min(20rem, 60vw);
+}
+.route[data-size="small"] a {
+  padding-top: 0.5rem;
+}
+.route[data-size="small"] .route__label {
+  padding-top: 0.6rem;
+  font-size: 0.8125rem;
+}
+.route[data-size="small"] .route__place {
+  font-size: 0.8125rem;
+}
+
+/* ---------------------------------------------------------------------------
    Career plan (CV): time drawn to scale, one dimension line per job or
    degree. Positions come in as percentages of the axis: --a start, --b end.
 --------------------------------------------------------------------------- */
@@ -927,11 +1292,9 @@ main:focus {
 .plan__row:hover .plan__label {
   color: var(--live-ink);
 }
-@supports (animation-timeline: view()) {
-  .plan__dim {
-    animation: plot linear both;
-    animation-timeline: view();
-    animation-range: entry 20% cover 32%;
+@media (prefers-reduced-motion: no-preference) {
+  .plan[data-plot] .plan__dim {
+    animation: plot 900ms cubic-bezier(0.3, 0, 0.2, 1) both;
   }
 }
 
@@ -956,18 +1319,14 @@ main:focus {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .page-head::after,
-  .plan__dim {
+  .page-head::after {
     animation: none;
   }
+  .preview,
   .plate__marks,
   .row-link__title,
   .u-link {
     transition: none;
-  }
-  .motion-safe-only {
-    transition: none !important;
-    transform: none !important;
   }
 }
 

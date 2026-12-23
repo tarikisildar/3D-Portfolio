@@ -2,6 +2,7 @@
 
 import { useChapter } from '@/components/three/ChapterContext'
 import { professional } from '@/data/links'
+import { outward } from './outward'
 
 /**
  * The sheet's title block, where a drawing is signed: whose this is, where
@@ -21,7 +22,7 @@ const MODEL_CREDITS = [
   'Round Table by CMHT Oculus [CC-BY] via Poly Pizza',
 ]
 
-export default function Footer() {
+export default function Footer({ year }: { year: number }) {
   const { chapter } = useChapter()
   const [from, to] = chapter.period
 
@@ -40,7 +41,7 @@ export default function Footer() {
             <li key={link.href}>
               <a
                 href={link.href}
-                {...(link.href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                {...outward(link.href)}
                 className="u-link inline-block py-1.5"
               >
                 {link.label}
@@ -59,7 +60,7 @@ export default function Footer() {
               ))}
             </ul>
           </details>
-          <p className="mt-1">&copy; {new Date().getFullYear()} Tarik Isildar</p>
+          <p className="mt-1">&copy; {year} Tarik Isildar</p>
         </div>
       </div>
     </footer>

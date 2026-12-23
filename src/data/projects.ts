@@ -1,17 +1,33 @@
-import { Video } from "lucide-react"
-
 export type ContentType = 'text' | 'image' | 'video' | 'pdf' | 'web'
 
 export interface DetailedContent {
   type: ContentType
   content: string
   caption?: string
+  /** What a picture shows, for screen readers, when there is no caption to say it. */
+  alt?: string
   width?: string
   height?: string
   scalePercent?: number
   aspectRatio?: string
   /** Video only: still shown before playback. Defaults to the frame `npm run videos` writes. */
   poster?: string
+}
+
+/**
+ * What a project's page opens with, in place of the cover: the work itself.
+ *
+ *   { still, loop }          a short silent clip that plays by itself
+ *   { still, plays }         a picture with a play button
+ *   { still, loop, plays }   the clip, with a button for the whole video
+ */
+export interface ProjectLead {
+  /** Shown until something plays, and instead of the loop with reduced motion. */
+  still: string
+  /** Cut from the original by the LOOPS table in scripts/compress-videos.mjs. */
+  loop?: string
+  /** A video from detailedContent. It plays here and is left out further down. */
+  plays?: string
 }
 
 export interface ProjectLink {
@@ -30,7 +46,9 @@ export interface Project {
    */
   year?: string;
   description: string;
+  /** The picture in lists, and at the top of the page if there is no `lead`. */
   imageUrl: string;
+  lead?: ProjectLead;
   tags: string[];
   links?: ProjectLink[];
   featured: boolean;
@@ -47,7 +65,11 @@ const projects: Project[] = [
     year: '2024–2025',
     slug: 'thesis',
     description: 'A novel sensor fusion system combining camera and LiDAR data for generating high-fidelity point clouds for autonomous vehicle teleoperation.',
-    imageUrl: '/images/thesis.png',
+    imageUrl: '/images/thesis-view.jpg',
+    lead: {
+      still: '/images/thesis-view.jpg',
+      plays: 'https://drive.google.com/file/d/1YVv6W0x94HZSgA0Qk0oL3s8NFY6WLwSJ/view',
+    },
     tags: ['ROS', 'C++', 'OpenGL', 'PyTorch', 'Python', 'Autonomous Driving', 'Deep Learning'],
     links: [
       {
@@ -86,6 +108,11 @@ const projects: Project[] = [
         content: "The testing framework utilized a custom simulation environment based on Munich's road layout, with particular focus on the Gärtnerplatz area, creating realistic testing conditions for German operators. Evaluation metrics included the Situation Awareness Global Assessment Technique (SAGAT) for measuring operator awareness and NASA Task Load Index (NASA-TLX) for assessing cognitive workload."
       },
       {
+        type: 'image',
+        content: "/images/thesis.png",
+        alt: "Four scenarios: a construction site, pedestrians at a crosswalk, a second row parker, smoke from a sewer"
+      },
+      {
         type: 'text',
         content: "While the comprehensive user testing was ongoing at the time of thesis completion, initial technical assessments demonstrated the feasibility of real-time depth completion in teleoperation systems. The research establishes a foundation for future interface improvements and contributes to developing more effective teleoperation systems, strengthening the role of human oversight in autonomous vehicle operations."
       },
@@ -102,12 +129,16 @@ const projects: Project[] = [
     year: '2024',
     slug: "idp-interface",
     description: "Developed a real-time 3D visualization system for enhancing situational awareness in teleoperated autonomous vehicles, combining perception data with camera feeds.",
-    imageUrl: "/images/tod_visual.png",
+    imageUrl: "/images/tod-viewport.png",
+    lead: {
+      still: '/images/tod_visual.png',
+      plays: 'https://drive.google.com/file/d/1N0dNYYXjM-AuTIQ4OaH5U4AgHk3O12wx/view?usp=sharing',
+    },
     tags: ["OpenGL", "C++", "ROS", "Autonomous Driving"],
     links: [
 
     ],
-    featured: false,
+    featured: true,
     category: 'Software',
     detailedContent: [
       {
@@ -136,6 +167,7 @@ const projects: Project[] = [
     slug: "police-simulator",
     description: "A Police officer simulation game where players patrol accurately recreated city districts, enforce traffic laws, and investigate crime scenes. Recognized as one of the Top 5 Early Access Games of 2022 by Steam.",
     imageUrl: "/images/police.jpg",
+    lead: { still: '/images/police.jpg', plays: 'https://www.youtube.com/watch?v=ED-7vaYfIo4' },
     tags: ["Unreal Engine 4", "C++"],
     links: [
       {
@@ -457,7 +489,8 @@ const projects: Project[] = [
       }
     ],
     slug: "doom-rhino",
-    imageUrl: "/images/doom.png"
+    imageUrl: "/images/doom.png",
+    lead: { still: '/videos/loops/doom.jpg', loop: '/videos/loops/doom.mp4', plays: '/videos/doom.mp4' }
   },
   {
     id: 13,
@@ -486,7 +519,8 @@ const projects: Project[] = [
       }
     ],
     slug: "gearshift",
-    imageUrl: "/images/gearshift.png"
+    imageUrl: "/images/gearshift.png",
+    lead: { still: '/videos/loops/gearshift.jpg', loop: '/videos/loops/gearshift.mp4' }
   },
   {
     id: 14,

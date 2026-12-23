@@ -5,6 +5,7 @@ import { trackButtonClick } from '@/utils/analytics'
 import { useChapter } from '@/components/three/ChapterContext'
 import { ChapterMissing } from '@/components/ui/ChapterMissing'
 import { DEFAULT_PHOTOS } from '@/data/about'
+import { outward } from '@/components/ui/outward'
 import { everywhere, teams } from '@/data/links'
 
 export function AboutPage() {
@@ -20,28 +21,32 @@ export function AboutPage() {
   return (
     <>
       <section className="page-head">
-        <div className="mx-auto grid max-w-6xl gap-x-12 gap-y-8 px-6 pb-14 pt-8 sm:pb-20 sm:pt-10 md:grid-cols-[17rem_minmax(0,1fr)]">
-          <div className="relative aspect-[4/5] overflow-hidden bg-[var(--plaster-deep)]">
+        {/* On a phone the portrait sits beside the name, so who this is fits
+            on the first screen; wide screens give it the margin column. */}
+        <div className="mx-auto grid max-w-6xl grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-x-5 gap-y-7 px-6 pb-14 pt-8 sm:pb-20 sm:pt-10 md:grid-cols-[17rem_minmax(0,1fr)] md:grid-rows-[auto_1fr] md:items-start md:gap-x-12">
+          <div className="relative aspect-[4/5] overflow-hidden bg-[var(--plaster-deep)] md:row-span-2">
             <Image
               src={aboutData.profilePic}
               alt={aboutData.name}
               fill
-              sizes="(max-width: 768px) 100vw, 17rem"
+              sizes="(max-width: 768px) 7rem, 17rem"
               className="object-cover"
               priority
             />
           </div>
-
           <div>
             <h1 className="u-display text-[clamp(2.25rem,6vw,4rem)]">{aboutData.name}</h1>
-            <p className="u-name mt-3 text-[1.25rem]">{aboutData.title}</p>
-            <div className="mt-8 space-y-5">
-              {aboutData.bio.map((paragraph, i) => (
-                <p key={i} className={`u-lede ${i === 0 ? 'text-[clamp(1.125rem,2vw,1.375rem)]' : 'text-[1.0625rem]'}`}>
-                  {paragraph}
-                </p>
-              ))}
-            </div>
+            <p className="u-name mt-3 text-[1.0625rem] md:text-[1.25rem]">
+              {/* Keeps the dash off the start of a line. */}
+              {aboutData.title.replace(' - ', '\u00a0- ')}
+            </p>
+          </div>
+          <div className="space-y-5 max-md:col-span-2 md:mt-1">
+            {aboutData.bio.map((paragraph, i) => (
+              <p key={i} className={`u-lede ${i === 0 ? 'text-[clamp(1.125rem,2vw,1.375rem)]' : 'text-[1.0625rem]'}`}>
+                {paragraph}
+              </p>
+            ))}
           </div>
         </div>
       </section>
@@ -76,8 +81,7 @@ export function AboutPage() {
                   {photo.href ? (
                     <a
                       href={photo.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      {...outward(photo.href)}
                       className="group block"
                     >
                       {figure}
@@ -101,12 +105,11 @@ export function AboutPage() {
           </h2>
           <ul className="mt-6 border-t border-[var(--ink)]">
             {everywhere.map((link) => {
-              const external = link.href.startsWith('http')
               return (
                 <li key={link.href} className="border-b border-[var(--rule-soft)]">
                   <a
                     href={link.href}
-                    {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                    {...outward(link.href)}
                     onClick={
                       link === teams
                         ? () => trackButtonClick('teams_button', 'about_page', { type: 'rickroll' })
@@ -116,7 +119,9 @@ export function AboutPage() {
                   >
                     <span className="row-link__title u-name text-[1.125rem]">{link.label}</span>
                     <span className="grid gap-x-8 text-[0.9375rem] sm:grid-cols-[14rem_minmax(0,1fr)]">
-                      {link.detail}
+                      <span>
+                        <span className="u-link">{link.detail}</span>
+                      </span>
                       {link.aside && <span className="text-[var(--ink-soft)]">{link.aside}</span>}
                     </span>
                   </a>

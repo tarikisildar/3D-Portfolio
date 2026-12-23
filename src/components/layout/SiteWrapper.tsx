@@ -2,6 +2,7 @@
 
 import { ReactNode } from 'react'
 import dynamic from 'next/dynamic'
+import { usePathname } from 'next/navigation'
 import Footer from '@/components/ui/Footer'
 import { TopBar } from '@/components/layout/TopBar'
 import { SectionRail } from '@/components/layout/SectionRail'
@@ -17,6 +18,14 @@ const Scene3D = dynamic(() => import('../three/Scene3D'), {
 
 interface SiteWrapperProps {
   children: ReactNode
+  /** For the footer's copyright line. */
+  year: number
+}
+
+/** How much of the screen the room gets; see --stage-h in globals.css. */
+function stageFor(pathname: string) {
+  if (pathname === '/') return 'home'
+  return /^\/(projects|blog)\/./.test(pathname) ? 'detail' : 'section'
 }
 
 /**
@@ -31,17 +40,22 @@ interface SiteWrapperProps {
  * Chrome is two thin bars with the viewport between them: when you are in, up
  * top; where in the room you are looking, along the bottom.
  */
-export default function SiteWrapper({ children }: SiteWrapperProps) {
+export default function SiteWrapper({ children, year }: SiteWrapperProps) {
+  const stage = stageFor(usePathname())
   return (
     <ProcrastinateProvider>
       {/* ChapterProvider is outside ModelProvider because which room gets
           loaded is a function of which chapter is active. */}
       <ChapterProvider>
         <ModelProvider>
-          {/* The room and both bars come before the page in tab order. */}
+          <div data-stage={stage}>
+          {/* Tab order: skip link, both bars, the room, then the page. */}
           <a href="#content" className="u-skip screen-only">
             Skip to the page
           </a>
+
+          <TopBar />
+          <SectionRail />
 
           {/* The viewport. Fixed, full-bleed, and behind the content.
               `screen-only` is dropped when a page is printed. */}
@@ -51,8 +65,6 @@ export default function SiteWrapper({ children }: SiteWrapperProps) {
           >
             <Scene3D />
           </div>
-
-          <TopBar />
 
           {/* Reserves the stage, so the content begins exactly where the room
               ends. The intro then sits on screen from the moment the page
@@ -71,10 +83,9 @@ export default function SiteWrapper({ children }: SiteWrapperProps) {
             style={{ paddingBottom: 'calc(var(--rail-h) + env(safe-area-inset-bottom))' }}
           >
             {children}
-            <Footer />
+            <Footer year={year} />
           </main>
-
-          <SectionRail />
+          </div>
         </ModelProvider>
       </ChapterProvider>
     </ProcrastinateProvider>

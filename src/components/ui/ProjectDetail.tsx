@@ -1,7 +1,9 @@
 import Image from 'next/image'
 import type { Project } from '@/data/projects'
 import { entryId, madeAt } from './career'
+import { Enlarge } from './Enlarge'
 import { imageSize } from './imageSizes'
+import { Lead } from './Lead'
 import { Plate } from './Plate'
 import { ProjectWriteUp, Text } from './ProjectContent'
 import { EraLink, LandOnProject, ProjectLink } from './ProjectLink'
@@ -16,6 +18,8 @@ export function ProjectDetail({ project }: { project: Project }) {
   const job = madeAt(project.slug)
   const summary = summaryOf(project)
   const more = project.description.slice(project.description.indexOf(summary) + summary.length).trim()
+  const blocks = project.detailedContent ?? []
+  const lead = project.lead
   const next = orderedProjects[(orderedProjects.indexOf(project) + 1) % orderedProjects.length]
 
   return (
@@ -28,7 +32,7 @@ export function ProjectDetail({ project }: { project: Project }) {
               All projects
             </EraLink>
           </p>
-          <h1 className="u-display mt-4 max-w-[22ch] text-[clamp(2rem,5vw,3.5rem)] !leading-[1.02]">
+          <h1 tabIndex={-1} className="u-display mt-4 max-w-[22ch] text-[clamp(2rem,5vw,3.5rem)] !leading-[1.02]">
             {project.title}
           </h1>
           <p className="u-lede mt-5 text-[clamp(1.0625rem,1.6vw,1.25rem)]">{summary}</p>
@@ -38,7 +42,11 @@ export function ProjectDetail({ project }: { project: Project }) {
       {/* Phones read down: picture, title block, text. Wide screens keep the
           title block in the margin, beside both. */}
       <div className="mx-auto grid max-w-6xl gap-x-12 gap-y-10 px-6 py-10 sm:py-12 md:grid-cols-[17rem_minmax(0,1fr)] md:grid-rows-[auto_1fr]">
-        <Cover src={project.imageUrl} />
+        {lead ? (
+          <Lead lead={lead} title={project.title} caption={blocks.find((b) => b.content === lead.plays)?.caption} />
+        ) : (
+          <Cover src={project.imageUrl} title={project.title} />
+        )}
 
         <aside aria-label="Project details" className="md:col-start-1 md:row-span-2 md:row-start-1 md:sticky md:top-[calc(var(--bar-h)+1.5rem)] md:self-start">
           <dl className="tb">
@@ -72,7 +80,7 @@ export function ProjectDetail({ project }: { project: Project }) {
                       <EraLink
                         href={`/projects?tool=${encodeURIComponent(tag)}`}
                         title={`Everything built with ${tag}`}
-                        className="underline-offset-4 hover:text-[var(--live-ink)] hover:underline"
+                        className="u-link"
                       >
                         {tag}
                       </EraLink>
@@ -94,7 +102,7 @@ export function ProjectDetail({ project }: { project: Project }) {
 
         <div className="min-w-0 space-y-10 md:col-start-2">
           {more && <Text>{more}</Text>}
-          <ProjectWriteUp blocks={project.detailedContent ?? []} />
+          <ProjectWriteUp blocks={blocks.filter((b) => !lead?.plays || b.content !== lead.plays)} />
         </div>
       </div>
 
@@ -116,7 +124,7 @@ export function ProjectDetail({ project }: { project: Project }) {
 }
 
 /** The cover in its own shape, at no more than its own size. */
-function Cover({ src }: { src: string }) {
+function Cover({ src, title }: { src: string; title: string }) {
   const { width, height, known } = imageSize(src)
   return (
     <div className="min-w-0 md:col-start-2">
@@ -124,16 +132,18 @@ function Cover({ src }: { src: string }) {
         className="plate"
         style={known ? { maxWidth: `min(${width}px, ${((34 * width) / height).toFixed(1)}rem)` } : undefined}
       >
-        <Image
-          data-cover
-          src={src}
-          alt=""
-          width={width}
-          height={height}
-          sizes="(max-width: 768px) 100vw, 50rem"
-          priority
-          className="h-auto w-full"
-        />
+        <Enlarge src={src} title={title} width={width} height={height}>
+          <Image
+            data-cover
+            src={src}
+            alt=""
+            width={width}
+            height={height}
+            sizes="(max-width: 768px) 100vw, 50rem"
+            priority
+            className="h-auto w-full"
+          />
+        </Enlarge>
         <span aria-hidden className="plate__marks" />
       </div>
     </div>

@@ -3,11 +3,12 @@
 import { useChapter } from '@/components/three/ChapterContext'
 import type { Chapter } from '@/data/chapters'
 import { cv, type CvEntry } from '@/data/cv'
-import { professional } from '@/data/links'
+import { email, professional } from '@/data/links'
 import { CareerPlan } from '@/components/ui/CareerPlan'
 import { PageHead } from '@/components/ui/PageHead'
 import { SmartLink } from '@/components/ui/SmartLink'
 import { duration, entryId, formatMonth, places } from '@/components/ui/career'
+import { outward } from '@/components/ui/outward'
 import { trackButtonClick } from '@/utils/analytics'
 
 /**
@@ -23,7 +24,7 @@ import { trackButtonClick } from '@/utils/analytics'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
-export function CvSheet({ now }: { now: string }) {
+export function CvSheet({ now, pdf, hash }: { now: string; pdf: string | null; hash: string }) {
   const { chapter, pending, goTo } = useChapter()
   const here = pending?.id ?? chapter.id
 
@@ -39,7 +40,7 @@ export function CvSheet({ now }: { now: string }) {
   }
 
   return (
-    <div className="cv">
+    <div className="cv" data-cv-hash={hash}>
       <PageHead title="CV" lede={cv.intro}>
         <div className="print:hidden">
           <dl className="tb">
@@ -54,18 +55,28 @@ export function CvSheet({ now }: { now: string }) {
             <div>
               <dt>Contact</dt>
               <dd className="flex flex-wrap gap-x-4">
-                {cv.contact.map((link) => (
+                {professional.map((link) => (
                   <SmartLink key={link.href} href={link.href}>
-                    {link.label}
+                    {link === email ? link.detail : link.label}
                   </SmartLink>
                 ))}
               </dd>
             </div>
             <div>
               <dt>Paper</dt>
-              <dd>
+              <dd className="flex flex-wrap gap-x-4">
+                {pdf && (
+                  <a
+                    href={pdf}
+                    download
+                    onClick={() => trackButtonClick('download_cv', 'cv_page')}
+                    className="u-link"
+                  >
+                    Download PDF
+                  </a>
+                )}
                 <button type="button" onClick={print} className="u-link">
-                  Print or save as PDF
+                  Print
                 </button>
               </dd>
             </div>
@@ -81,7 +92,9 @@ export function CvSheet({ now }: { now: string }) {
         </p>
         <p className="cv-print-head__contact">
           {professional.map((link) => (
-            <span key={link.href}>{link.href.replace(/^mailto:|^https?:\/\//, '')}</span>
+            <a key={link.href} href={link.href}>
+              {link.href.replace(/^mailto:|^https?:\/\//, '')}
+            </a>
           ))}
         </p>
         <p className="cv-print-head__intro">{cv.intro}</p>
@@ -134,7 +147,7 @@ export function CvSheet({ now }: { now: string }) {
                             You are here
                           </>
                         ) : (
-                          <>See the room I lived in</>
+                          c.model ? 'See the room I lived in' : `Go to ${c.city}`
                         )}
                       </span>
                     </button>
@@ -211,7 +224,7 @@ function Entry({ entry, now }: { entry: CvEntry; now: string }) {
         <h3 className="text-[1.375rem] leading-tight">
           <span className="u-name">
             {entry.orgUrl ? (
-              <a href={entry.orgUrl} target="_blank" rel="noopener noreferrer" className="u-link">
+              <a href={entry.orgUrl} {...outward(entry.orgUrl)} className="u-link">
                 {entry.org}
               </a>
             ) : (

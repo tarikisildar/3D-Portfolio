@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import { PostMarkdown } from '@/components/ui/PostMarkdown'
 import { EraLink } from '@/components/ui/ProjectLink'
+import { RouteSheet } from '@/components/ui/RouteSheet'
 import { pageMetadata } from '@/app/metadata'
 import { getBlogPostBySlug, getAllBlogPosts, formatPostDate, formatEntryDate } from '@/utils/mdUtils'
 
@@ -29,7 +30,7 @@ type Props = {
 
 export async function generateMetadata({ params }: Props) {
   const post = await getBlogPostBySlug((await params).slug)
-  return post ? pageMetadata({ title: post.title, description: post.excerpt || undefined, path: `/blog/${post.slug}` }) : {}
+  return post ? pageMetadata({ title: post.title, description: post.excerpt || undefined, path: `/blog/${post.slug}`, image: post.photo?.src }) : {}
 }
 
 export default async function BlogPost({ params }: Props) {
@@ -62,6 +63,12 @@ export default async function BlogPost({ params }: Props) {
           )}
         </div>
       </header>
+
+      {isLog && (
+        <div className="mx-auto max-w-6xl px-6 pt-10 sm:pt-12">
+          <RouteSheet slug={slug} route={post.route} />
+        </div>
+      )}
 
       {/* The margin column of every page here: what this is, beside it. */}
       <div className="mx-auto grid max-w-6xl gap-x-12 gap-y-8 px-6 py-10 sm:py-12 md:grid-cols-[17rem_minmax(0,1fr)]">

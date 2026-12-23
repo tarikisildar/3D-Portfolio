@@ -1,17 +1,18 @@
 'use client'
 
 import type { CvEntry } from '@/data/cv'
-import { professional } from '@/data/links'
+import { email, professional } from '@/data/links'
 import { useChapter } from '@/components/three/ChapterContext'
 import { EraLink } from './ProjectLink'
 import { entryId, places } from './career'
+import { outward } from './outward'
 
 /**
- * The sheet's title block, on the home page: what I do and where, before
- * anyone scrolls. Read from the CV. From an earlier room it says what I was
- * doing there, and what I do now.
+ * The sheet's title block, on the home page: what I do, how to reach me and
+ * the CV, before anyone scrolls. Read from the CV data. From an earlier room
+ * it also says what I was doing there.
  */
-export function AtAGlance() {
+export function AtAGlance({ cvPdf }: { cvPdf: string | null }) {
   const { chapter } = useChapter()
   const here = places.findIndex((p) => p.chapter.id === chapter.id)
   if (here < 0) return null
@@ -24,12 +25,45 @@ export function AtAGlance() {
 
   return (
     <dl className="tb">
-      {past && <Row label="Now">{work(0, 1).map((e) => <Job key={e.org} entry={e} role />)}</Row>}
-      <Row label={past ? `${chapter.period[0]}–${chapter.period[1]?.slice(2)}` : 'Now'}>
-        {work(here, here + 1).map((e) => (
+      <Row label="Now">
+        {work(0, 1).map((e) => (
           <Job key={e.org} entry={e} role />
         ))}
       </Row>
+      <Row label="Contact">
+        <ul className="flex flex-wrap gap-x-4">
+          {professional.map((link) => (
+            <li key={link.href}>
+              <a href={link.href} className="u-link" {...outward(link.href)}>
+                {link === email ? link.detail : link.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </Row>
+      <Row label="CV">
+        <ul className="flex flex-wrap gap-x-4">
+          <li>
+            <EraLink href="/cv" className="u-link">
+              Read it here
+            </EraLink>
+          </li>
+          {cvPdf && (
+            <li>
+              <a href={cvPdf} download className="u-link">
+                Download PDF
+              </a>
+            </li>
+          )}
+        </ul>
+      </Row>
+      {past && (
+        <Row label={chapter.city}>
+          {work(here, here + 1).map((e) => (
+            <Job key={e.org} entry={e} role />
+          ))}
+        </Row>
+      )}
       {before.length > 0 && (
         <Row label="Before">
           {before.map((e, i) => (
@@ -48,21 +82,6 @@ export function AtAGlance() {
           , {studies[0].org}
         </Row>
       )}
-      <Row label="Contact">
-        <ul className="flex flex-wrap gap-x-4">
-          {professional.map((link) => (
-            <li key={link.href}>
-              <a
-                href={link.href}
-                className="u-link"
-                {...(link.href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-              >
-                {link.label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </Row>
     </dl>
   )
 }
@@ -70,7 +89,7 @@ export function AtAGlance() {
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <dt className="u-figures">{label}</dt>
+      <dt>{label}</dt>
       <dd>{children}</dd>
     </div>
   )

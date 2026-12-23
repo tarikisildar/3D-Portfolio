@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import Image from 'next/image'
 import { useProcrastinate } from '@/components/three/ProcrastinateContext'
 import { useChapter } from '@/components/three/ChapterContext'
@@ -13,7 +14,7 @@ import { formatYears, orderedProjects } from '@/components/ui/projectList'
 const featured = orderedProjects.filter((p) => p.featured)
 const others = orderedProjects.filter((p) => !p.featured).slice(0, 4)
 
-export function HomePage() {
+export function HomePage({ cvPdf, latest }: { cvPdf: string | null; latest?: ReactNode }) {
   const { start: startProcrastinating } = useProcrastinate()
   // Landing copy is per chapter: the greeting, the description of *this* room,
   // and the About teaser all belong to the era you are standing in.
@@ -26,26 +27,35 @@ export function HomePage() {
   }
 
   const [lead, ...rest] = featured
+  // Two fit beside the lead; any more get a row of their own.
+  const beside = rest.slice(0, 2)
+  const below = rest.slice(2)
 
   return (
     <>
       <PageHead
         title={home.greeting}
         lede={home.roomBlurb}
-        note="Click the marked objects in the room, or use the bar along the bottom. The years up top take you somewhere I lived earlier."
+        note={
+          chapter.model &&
+          'Click the marked objects in the room, or use the bar along the bottom. The years up top take you somewhere I lived earlier.'
+        }
       >
-        <AtAGlance />
+        <AtAGlance cvPdf={cvPdf} />
       </PageHead>
 
       <section className="mx-auto max-w-6xl px-6 py-14 sm:py-20">
         <h2 className="u-title">Selected work</h2>
         <div className="mt-8 grid gap-x-12 gap-y-12 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-          {lead && <FeaturedProject project={lead} lead />}
+          {lead && <FeaturedProject project={lead} layout="lead" />}
           <div className="grid content-start gap-y-12">
-            {rest.map((project) => (
+            {beside.map((project) => (
               <FeaturedProject key={project.id} project={project} />
             ))}
           </div>
+          {below.map((project) => (
+            <FeaturedProject key={project.id} project={project} layout="row" />
+          ))}
         </div>
 
         <ul className="mt-14 border-t border-[var(--ink)]">
@@ -73,6 +83,18 @@ export function HomePage() {
           </EraLink>
         </p>
       </section>
+
+      {latest && (
+        <section className="mx-auto max-w-6xl px-6 pb-14 sm:pb-20">
+          <h2 className="u-title border-b border-[var(--ink)] pb-5">Latest from the blog</h2>
+          {latest}
+          <p className="border-t border-[var(--rule-soft)] pt-6">
+            <EraLink href="/blog" className="u-link inline-block py-1">
+              All posts
+            </EraLink>
+          </p>
+        </section>
+      )}
 
       <section className="border-t border-[var(--rule-soft)]">
         <div className="mx-auto grid max-w-6xl gap-x-12 gap-y-8 px-6 py-14 sm:py-20 md:grid-cols-[17rem_minmax(0,1fr)]">

@@ -2,6 +2,7 @@
 
 import type { Project } from '@/data/projects'
 import { trackProjectInteraction } from '@/utils/analytics'
+import { outward } from './outward'
 
 /** Where a project can be seen outside this site. */
 export function ProjectLinks({ project }: { project: Project }) {
@@ -11,8 +12,7 @@ export function ProjectLinks({ project }: { project: Project }) {
         <li key={link.url}>
           <a
             href={link.url}
-            target="_blank"
-            rel="noopener noreferrer"
+            {...outward(link.url)}
             onClick={() =>
               trackProjectInteraction(project.title, 'external_link_click', {
                 project_id: project.id,

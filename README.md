@@ -52,6 +52,21 @@ An interactive 3D portfolio website built with Next.js, Three.js, and TailwindCS
 
 ## How to Update
 
+### Editing the CV
+
+The CV page is written in `src/data/cv.ts`. After changing it, make the
+downloadable PDF again, with the site running:
+
+```bash
+npm run dev
+npm run cv-pdf                                 # add -- --url=http://localhost:3100 for another port
+```
+
+This prints `/cv` with its print layout to `public/tarik-isildar-cv.pdf` and
+stores a fingerprint of the CV in `src/data/cv-pdf.json`. Commit both. If you
+forget, the site notices that the CV has changed and hides "Download PDF" until
+the file is made again.
+
 ### Adding or Editing Projects
 
 To add or edit projects, modify the `src/data/projects.ts` file. Each project follows this structure:
@@ -63,6 +78,10 @@ To add or edit projects, modify the `src/data/projects.ts` file. Each project fo
   slug: string; // URL-friendly name
   description: string;
   imageUrl: string;
+  // Optional: what the page opens with instead of the picture. `loop` is a short
+  // silent clip cut by scripts/compress-videos.mjs (LOOPS), `plays` a video from
+  // detailedContent.
+  lead?: { still: string; loop?: string; plays?: string };
   tags: string[];
   links?: ProjectLink[];
   featured: boolean;

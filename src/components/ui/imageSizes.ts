@@ -18,10 +18,14 @@ const SIZES: Record<string, [number, number]> = {
   '/images/police.jpg': [1280, 684],
   '/images/simulation.png': [804, 316],
   '/images/thesis.png': [869, 559],
+  '/images/thesis-view.jpg': [704, 396],
   '/images/thesis_1.png': [1635, 627],
   '/images/tod_visual.png': [1207, 656],
+  '/images/tod-viewport.png': [560, 315],
   '/images/trivia-editor.png': [1267, 745],
   '/images/trivia-race.png': [1028, 640],
+  '/videos/loops/doom.jpg': [790, 720],
+  '/videos/loops/gearshift.jpg': [720, 540],
 }
 
 /** Width and height, and whether they are the real ones. */
@@ -46,7 +50,7 @@ const CARDS = new Set([
   '/images/nvassistant.png',
   '/images/police.jpg',
   '/images/simulation.png',
-  '/images/thesis.png',
-  '/images/tod_visual.png',
+  '/images/thesis-view.jpg',
+  '/images/tod-viewport.png',
   '/images/trivia-race.png',
 ])

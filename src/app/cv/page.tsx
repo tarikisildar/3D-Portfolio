@@ -1,4 +1,5 @@
 import { CvSheet } from './CvSheet'
+import { cvHash, cvPdf } from '../cvPdf'
 import { pageMetadata } from '../metadata'
 
 export const metadata = pageMetadata({ title: 'CV', path: '/cv' })
@@ -7,5 +8,5 @@ export const metadata = pageMetadata({ title: 'CV', path: '/cv' })
 export const revalidate = 86400
 
 export default function CV() {
-  return <CvSheet now={new Date().toISOString().slice(0, 7)} />
+  return <CvSheet now={new Date().toISOString().slice(0, 7)} pdf={cvPdf()} hash={cvHash} />
 }

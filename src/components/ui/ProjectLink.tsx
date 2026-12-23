@@ -28,6 +28,9 @@ export function EraLink({ href, ...props }: Omit<ComponentProps<typeof Link>, 'h
 /** The project a click inside the projects section is on its way to, and who to tell when it lands. */
 let landing: { slug: string; landed: () => void } | null = null
 
+/** The project whose title takes the keyboard's focus when its page arrives, from anywhere on the site. */
+let arriving: string | null = null
+
 /** Longest a click may hold the old page while the new one loads. */
 const MAX_HOLD = 700
 
@@ -96,6 +99,7 @@ export function ProjectLink({
     }
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
     e.preventDefault()
+    arriving = slug
     if (pathname.startsWith('/projects')) {
       carryPicture(e.currentTarget, slug, () => router.push(href, { scroll: false }))
     } else {
@@ -110,13 +114,20 @@ export function ProjectLink({
   )
 }
 
-/** On a project's page: puts the write-up under the top bar before the first paint. */
+/**
+ * On a project's page: puts the write-up under the top bar before the first
+ * paint, and starts the keyboard and screen readers at its title.
+ */
 export function LandOnProject({ slug }: { slug: string }) {
   useLayoutEffect(() => {
+    const el = document.getElementById(projectAnchor(slug))
+    if (arriving === slug) {
+      arriving = null
+      el?.querySelector('h1')?.focus({ preventScroll: true })
+    }
     if (landing?.slug !== slug) return
     const { landed } = landing
     landing = null
-    const el = document.getElementById(projectAnchor(slug))
     if (el) window.scrollTo({ top: topFor(el), behavior: 'instant' })
     landed()
   }, [slug])

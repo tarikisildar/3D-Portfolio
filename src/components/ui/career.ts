@@ -52,8 +52,6 @@ export const places = cv.places
   })
   .sort((a, b) => b.sheet - a.sheet)
 
-export type Place = (typeof places)[number]
-
 /** The project a CV link points at, if it points at one. */
 export const projectSlugFrom = (href: string) =>
   href.match(/^\/projects(?:\/|\?project=)([^&#/?]+)/)?.[1] ?? null

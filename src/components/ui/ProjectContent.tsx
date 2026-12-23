@@ -3,7 +3,11 @@
 import Image from 'next/image'
 import { useState, type ReactNode } from 'react'
 import type { DetailedContent } from '@/data/projects'
+import { Embed, PlayMark } from './Embed'
+import { Enlarge } from './Enlarge'
 import { imageSize } from './imageSizes'
+import { outward } from './outward'
+import { driveId, isInstagram, isVideoFile, playerFor, posterFor } from './media'
 
 /**
  * A project's write-up: text, images, videos, PDFs and embedded pages, in the
@@ -16,43 +20,6 @@ import { imageSize } from './imageSizes'
  *
  * `scalePercent` narrows a block on wide screens only.
  */
-
-const isYouTube = (url: string) => url.includes('youtube.com') || url.includes('youtu.be')
-const isVideoFile = (url: string) => /\.(mp4|webm|m4v|mov)(\?.*)?$/i.test(url)
-const isInstagram = (url: string) => /(^|\.)instagram\.com\//i.test(url.replace(/^https?:\/\//, ''))
-
-const driveId = (url: string) =>
-  url.includes('drive.google.com')
-    ? (url.match(/(?:\/file\/d\/|[?&]id=)([a-zA-Z0-9_-]+)/)?.[1] ?? null)
-    : null
-
-/** `npm run videos` writes a poster frame for every video it compresses. */
-const posterFor = (url: string) => {
-  const match = url.match(/^\/videos\/([^/]+)\.[a-z0-9]+$/i)
-  return match ? `/videos/posters/${match[1]}.jpg` : undefined
-}
-
-/** '1h2m3s', '90s' or '90' -> seconds. */
-function toSeconds(value: string) {
-  if (/^\d+$/.test(value)) return Number(value)
-  const part = (unit: string) => Number(value.match(new RegExp(`(\\d+)${unit}`))?.[1] ?? 0)
-  return part('h') * 3600 + part('m') * 60 + part('s')
-}
-
-function youTube(url: string) {
-  try {
-    const u = new URL(url)
-    const id = url.includes('youtu.be') ? u.pathname.split('/').pop() : u.searchParams.get('v')
-    const start = toSeconds(u.searchParams.get('t') ?? u.searchParams.get('start') ?? '0')
-    return {
-      // The cookie-free host, and only once someone presses play.
-      embed: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1${start ? `&start=${start}` : ''}`,
-      still: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
-    }
-  } catch {
-    return { embed: url, still: undefined }
-  }
-}
 
 const isPortrait = (ratio?: string) => {
   const [w, h] = (ratio ?? '16/9').split('/').map(Number)
@@ -109,14 +76,16 @@ function Block({ content, inSet = false }: { content: DetailedContent; inSet?: b
       const { width, height } = imageSize(src)
       return (
         <Figure content={content} inSet={inSet}>
-          <Image
-            src={src}
-            alt={caption || ''}
-            width={width}
-            height={height}
-            sizes="(max-width: 768px) 100vw, 50rem"
-            className="h-auto w-full bg-[var(--plaster-deep)]"
-          />
+          <Enlarge src={src} title={caption || content.alt} width={width} height={height}>
+            <Image
+              src={src}
+              alt={caption || content.alt || ''}
+              width={width}
+              height={height}
+              sizes="(max-width: 768px) 100vw, 50rem"
+              className="h-auto w-full bg-[var(--plaster-deep)]"
+            />
+          </Enlarge>
         </Figure>
       )
     }
@@ -148,24 +117,16 @@ function Block({ content, inSet = false }: { content: DetailedContent; inSet?: b
         // Instagram refuses plain iframe embeds; link out instead.
         return (
           <p>
-            <a href={src} target="_blank" rel="noopener noreferrer" className="u-link">
+            <a href={src} {...outward(src)} className="u-link">
               {caption || 'Watch on Instagram'}
             </a>
           </p>
         )
       }
-      const id = driveId(src)
-      const { embed, still } = isYouTube(src)
-        ? youTube(src)
-        : id
-          ? {
-              embed: `https://drive.google.com/file/d/${id}/preview`,
-              still: `https://drive.google.com/thumbnail?id=${id}&sz=w1200`,
-            }
-          : { embed: src, still: undefined }
+      const player = playerFor(src)
       return (
         <Figure content={content} inSet={inSet}>
-          <OnRequest src={embed} still={still} title={caption || 'Video'} action="Play video" small={inSet} />
+          <OnRequest src={player.src} still={player.still} title={caption || 'Video'} action="Play video" small={inSet} />
         </Figure>
       )
     }
@@ -251,24 +212,10 @@ function OnRequest({
   if (open) {
     return (
       <div className={`overflow-hidden bg-[var(--ink)] ${shape}`}>
-        <iframe
-          src={src}
-          title={title}
-          sandbox={sandbox}
-          className="h-full w-full"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-          allowFullScreen
-          autoFocus
-        />
+        <Embed src={src} title={title} sandbox={sandbox} />
       </div>
     )
   }
-
-  const play = (
-    <svg aria-hidden viewBox="0 0 10 12" className="h-3 w-2.5 shrink-0 fill-current">
-      <path d="M0 0 10 6 0 12Z" />
-    </svg>
-  )
 
   // Nothing to look at yet: a bar, not an empty frame.
   if (noStill) {
@@ -279,7 +226,7 @@ function OnRequest({
         aria-label={`${action}: ${title}`}
         className="flex w-full items-center gap-3 border border-[var(--ink)] bg-[var(--plaster-lift)] px-4 py-4 text-left transition-colors hover:bg-[var(--ink)] hover:text-[var(--plaster)]"
       >
-        {play}
+        <PlayMark />
         {action}
       </button>
     )
@@ -306,7 +253,7 @@ function OnRequest({
           small ? 'bottom-2 left-2 p-2.5' : 'bottom-4 left-4 px-4 py-2.5 text-[0.9375rem]'
         }`}
       >
-        {play}
+        <PlayMark />
         {!small && action}
       </span>
     </button>
