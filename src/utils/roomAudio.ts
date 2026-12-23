@@ -49,6 +49,10 @@ const SHOTS = {
   'tv-off': 0.6,
   curtain: 0.8,
   plush: 0.6,
+  moka: 0.8,
+  grinder: 0.7,
+  washer: 0.8,
+  oven: 0.8,
 };
 
 export type LoopName = keyof typeof LOOPS;

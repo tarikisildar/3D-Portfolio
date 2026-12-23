@@ -19,7 +19,9 @@ import {
 } from './make-sounds.mjs'
 
 const SR = 44100
-const MAX_TOTAL_KB = 900
+const MAX_TOTAL_KB = 950
+/** Sounds that ease in on purpose, and by when they must be heard (seconds). */
+const SWELLS = { curtain: 0.12, pour: 0.12, washer: 0.6 }
 let failures = 0
 const report = (ok, text) => { if (!ok) failures++; console.log(`${ok ? '  ok  ' : ' FAIL '} ${text}`) }
 const dB = (x) => 20 * Math.log10(x + 1e-12)
@@ -157,7 +159,7 @@ for (const name of Object.keys(SOUNDS)) {
   const p = Math.max(...x.map((c) => c.reduce((a, b) => Math.max(a, Math.abs(b)), 0)))
   const first = x[0].findIndex((v) => Math.abs(v) > p * 0.05) / SR
   const loop = SOUNDS[name].loop
-  const ok = e.tp <= -1 && dc < 0.001 && (loop || first < (name === 'curtain' || name === 'pour' ? 0.12 : 0.06))
+  const ok = e.tp <= -1 && dc < 0.001 && (loop || first < (SWELLS[name] ?? 0.06))
   report(ok, `${name.padEnd(16)} ${fix(kb).padStart(6)} ${fix(x[0].length / SR, 2).padStart(6)} ${fix(e.i).padStart(6)} ${(loop ? '-' : fix(punch(x[0]))).padStart(6)} ${fix(e.tp).padStart(8)} ${dc.toFixed(5).padStart(8)} ${loop ? '' : `${fix(first * 1000, 0)} ms`.padStart(7)}`)
 }
 report(total <= MAX_TOTAL_KB, `total ${fix(total)} KB of ${MAX_TOTAL_KB}`)

@@ -950,6 +950,124 @@ function plush() {
   return finish(inRoom(x, 0.1), { loud: -22, fade: 0.06 })
 }
 
+/** One bubble: a sine that rises as it nears the surface. */
+function bubble(f, tau, rise = 0.09) {
+  const b = silence(tau * 6)
+  let ph = 0
+  for (let i = 0; i < b.length; i++) {
+    const t = i / SR
+    ph += (TAU * f * (1 + rise * (t / tau))) / SR
+    b[i] = Math.sin(ph) * Math.exp(-t / tau) * Math.min(1, t / 0.001)
+  }
+  return b
+}
+
+/** A teapot coming to the simmer: a few fat bubbles, then many, and the lid starting to tick. */
+function moka() {
+  const r = rng(131)
+  const len = 3
+  const x = silence(len)
+  const heat = (t) => (0.3 + 0.7 * smooth(t / 1.7)) * smooth(t / 0.08) * smooth((2.85 - t) / 0.8)
+  // Bubbles come in little runs, not as rain.
+  const runs = lp(noise(x.length, r), 5)
+  const top = peakOf([runs])
+  for (let k = 0; k < 420; k++) {
+    const t = r() * 2.8
+    if (r() > heat(t) * (0.35 + 0.65 * Math.abs(runs[secs(t)]) / top)) continue
+    const f = 260 * 2 ** (r() ** 1.3 * 2.3)
+    add(x, bubble(f, clamp(9 / f, 0.006, 0.026), 0.14), t, r.range(0.2, 1) ** 2 * (400 / f) ** 0.3 * 0.6)
+  }
+  // The first bubble answers the click.
+  add(x, bubble(430, 0.02, 0.16), 0.02, 0.5)
+  const water = shape(noise(x.length, r), heat)
+  add(x, bp(Float64Array.from(water), 620, 1.6), 0, 0.16)
+  // Steam, only once it is properly going.
+  add(x, shape(lp(hp(water, 2200), 5200), (t) => smooth((t - 0.7) / 1.3)), 0, 0.05)
+  const lid = Array.from({ length: 9 }, () => [r.range(1.1, 2.4), r.range(0.15, 0.5), 0.6]).sort((a, b) => a[0] - b[0])
+  add(x, strike(len, lid, [[1870, 0.02, 0.4], [2950, 0.016, 0.4], [4300, 0.01, 0.25]], r, 0.2), 0, 0.12)
+  lp(x, 6500)
+  return finish(inRoom(x, 0.12), { loud: -25, fade: 0.2 })
+}
+
+/** Hand grinder: beans cracking between burrs, in time with the arm going round. */
+function grinder() {
+  const r = rng(141)
+  const len = 2.5
+  const x = silence(len)
+  const turns = 2.1
+  // Pulling is quicker than pushing, so every turn has a strong half.
+  const effort = (t) => (0.12 + 0.88 * (0.5 - 0.5 * Math.cos(TAU * turns * t + 0.8)) ** 1.6) * smooth(t / 0.05) * smooth((2.4 - t) / 0.35)
+  for (let k = 0; k < 1100; k++) {
+    const t = r() * 2.4
+    const push = effort(t)
+    if (r() > push) continue
+    const big = r() < 0.07
+    const f = big ? r.range(420, 900) : 900 * 2 ** (r() * 1.7)
+    const tau = big ? 0.007 : r.range(0.0012, 0.003)
+    const crumb = bp(noise(secs(tau * 7), r), f, big ? 1.6 : 1.2)
+    add(x, shape(crumb, (s) => Math.min(1, s / 0.0004) * Math.exp(-s / tau)), t, (big ? 1.5 : 0.75) * r.range(0.2, 1) ** 2 * (0.4 + 0.6 * push))
+  }
+  // The burrs rubbing, and the wooden box they sit in.
+  const rub = shape(noise(x.length, r), effort)
+  add(x, bp(Float64Array.from(rub), 330, 1.4), 0, 0.22)
+  add(x, bp(rub, 1500, 0.9), 0, 0.05)
+  lp(lp(x, 4800, 0.6), 7000, 0.6)
+  return finish(inRoom(x, 0.12), { loud: -24, fade: 0.12 })
+}
+
+/** A drum turning for as long as it does in the room, washing lifted and dropped. */
+function washer() {
+  const r = rng(151)
+  const len = 7
+  const x = silence(len)
+  const run = (t) => smooth(t / 0.75) * smooth((6.9 - t) / 1.6)
+  // The motor climbs to speed and sinks again.
+  let ph = 0
+  for (let i = 0; i < x.length; i++) {
+    const t = i / SR
+    const g = run(t)
+    ph += (TAU * (62 + 58 * g)) / SR
+    x[i] = 0.013 * g * (Math.sin(ph) + 0.9 * Math.sin(2 * ph + 1) + 0.7 * Math.sin(4 * ph + 2) + 0.3 * Math.sin(7 * ph))
+  }
+  const turn = 0.92
+  // Water carried round with the drum: a soft wash, once a turn.
+  const wash = shape(noise(x.length, r), (t) => run(t) * (0.45 + 0.55 * Math.sin((TAU * t) / turn) ** 2))
+  add(x, sweepBp(Float64Array.from(wash), (t) => 620 + 260 * Math.sin((TAU * t) / turn), 0.9), 0, 0.085)
+  add(x, lp(hp(wash, 1500), 3200), 0, 0.018)
+  for (let t = 0.55; t < 6.2; t += turn / 2) {
+    // Wet cloth lands flat: no attack to speak of, a low body and a slap of fabric.
+    const at = t + r.range(-0.06, 0.06)
+    const v = run(at) * r.range(0.5, 1)
+    const thud = silence(0.32)
+    const slap = bp(noise(thud.length, r), r.range(480, 820), 0.8)
+    const f = r.range(88, 116)
+    for (let i = 0; i < thud.length; i++) {
+      const s = i / SR
+      thud[i] = smooth(s / 0.014) * (0.3 * Math.sin(TAU * f * s * (1 - 0.35 * s)) * Math.exp(-s / 0.06) + 2.4 * slap[i] * Math.exp(-s / 0.045))
+    }
+    add(x, thud, at, 0.34 * v)
+  }
+  lp(x, 4200)
+  return finish(inRoom(x, 0.1), { loud: -25, fade: 0.3 })
+}
+
+/** The knob clicks round, the element and its fan come up warm and drift away. */
+function oven() {
+  const r = rng(161)
+  const x = silence(2)
+  add(x, strike(0.3, [[0.004, 0.3, 0.5], [0.024, 1, 0.8], [0.034, 0.3, 0.6]], tuned(ROCKER, 0.78), r, 0.8))
+  const top = peakOf([x])
+  const fan = bp(noise(x.length, r), 540, 0.7)
+  for (let i = 0; i < x.length; i++) {
+    const t = i / SR
+    const g = smooth((t - 0.06) / 0.35) * smooth((1.95 - t) / 1.35)
+    // 100 Hz and its multiples again: this is the same mains as the fridge.
+    const p = TAU * 100 * t
+    x[i] += top * g * (0.022 * Math.sin(p) + 0.03 * Math.sin(2 * p + 1) + 0.022 * Math.sin(3 * p + 2) + 0.018 * Math.sin(4 * p) + 0.012 * Math.sin(6 * p + 1) + 0.16 * fan[i])
+  }
+  return finish(inRoom(x, 0.12), { loud: -22.5, fade: 0.2 })
+}
+
 // ================================================================ room tone
 
 /** Noise with the slope of distant traffic, as a loop. */
@@ -1061,6 +1179,10 @@ export const SOUNDS = {
   'tv-off': { make: () => tv(false), kbps: 80 },
   curtain: { make: curtain, kbps: 64 },
   plush: { make: plush, kbps: 80 },
+  moka: { make: moka, rate: 24000, kbps: 40 },
+  grinder: { make: grinder, rate: 24000, kbps: 56 },
+  washer: { make: washer, rate: 24000, kbps: 32 },
+  oven: { make: oven, rate: 24000, kbps: 40 },
 }
 
 function encode(name, channels, { loop, rate = SR, kbps }) {
