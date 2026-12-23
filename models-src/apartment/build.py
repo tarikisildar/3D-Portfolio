@@ -42,6 +42,8 @@ VIEWS = {
     "kitchen": ((1.0, 1.75, 1.6), (4.2, 2.0, 1.0), 18),
     "kitchenback": ((4.0, 2.1, 1.6), (0.9, 2.0, 1.0), 18),
     "coffee": ((1.9, 2.5, 1.5), (2.4, 1.1, 1.15), 24),
+    "washer": ((2.45, 1.60, 1.25), (3.50, 2.75, 0.62), 26),
+    "niche": ((0.62, 1.62, 1.50), (-0.55, 2.35, 0.95), 20),
     "sink": ((1.9, 1.35, 1.5), (2.1, 3.1, 1.05), 24),
 }
 MOODS = {
@@ -130,8 +132,8 @@ def render(views, out, exposure, cut=None):
     sc.camera = cam
     os.makedirs(out, exist_ok=True)
     for v in views:
-        if v.startswith("shot_"):   # the cameras the site uses
-            pos, look, fov = cameras.SHOTS[v[5:]]
+        if v.startswith(("shot_", "look_")):   # the cameras the site uses
+            pos, look, fov = (cameras.SHOTS if v[0] == "s" else cameras.LOOKS)[v[5:]]
             lens = 12 / math.tan(math.radians(fov) / 2)
             cam.data.sensor_fit, cam.data.sensor_height = "VERTICAL", 24
         else:

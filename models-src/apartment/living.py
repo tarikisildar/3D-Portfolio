@@ -307,10 +307,10 @@ def dining_chair(c, rz):
                 w = 0.225 + 0.012 * math.sin(t * math.pi)
                 cup = 0.03 * abs(x) ** 3 * (0.3 + t)
                 return (x * w, y, z + cup)
-            t = (v - 0.5) / 0.5
+            t = 1 - (1 - (v - 0.5) / 0.5) ** 1.7   # more rows where it curves
             # The back rises as one rounded capsule.
-            k = max(0.0, (t - 0.45) / 0.55)
-            w = (0.232 - 0.012 * t) * max(0.30, (1 - k ** 2.4) ** 0.5)
+            k = min(1.0, max(0.0, (t - 0.45) / 0.55))
+            w = (0.232 - 0.012 * t) * max(0.16, (1 - k ** 2.6) ** 0.5)
             y = -0.17 - 0.05 * math.sin(min(t * 1.6, 1) * math.pi / 2) - 0.055 * t
             z = 0.452 + 0.46 * t ** 0.95 - 0.02 * abs(x) ** 2 * k
             return (x * w, y + 0.06 * abs(x) ** 2.2 * (1 - 0.5 * k), z)

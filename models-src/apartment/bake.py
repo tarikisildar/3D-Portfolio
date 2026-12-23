@@ -74,6 +74,92 @@ def drop_hidden(o):
     return n
 
 
+def cull_buried(obs):
+    """Delete faces pressed against something else (backs of cupboards, book
+    pages, table tops under a tray). A face goes only if every sample point on
+    it is walled in, and big faces are always kept."""
+    import bmesh
+    import random
+    from mathutils.bvhtree import BVHTree
+    rng = random.Random(2)
+    verts, polys = [], []
+    for o in bpy.data.objects:
+        if o.type == "MESH" and not str(o.get("tag", "")).startswith("bulb_"):
+            k = len(verts)
+            verts += [v.co[:] for v in o.data.vertices]
+            polys += [[k + i for i in p.vertices] for p in o.data.polygons]
+    tree = BVHTree.FromPolygons(verts, polys)
+    dirs = []
+    while len(dirs) < 14:
+        d = Vector([rng.uniform(-1, 1) for _ in range(3)])
+        if 0.1 < d.length < 1:
+            dirs.append(d.normalized())
+    gone = 0
+    for o in obs:
+        if str(o.get("tag", "")).startswith(("shade_", "cut", "ceiling")):
+            continue
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        dead = []
+        for f in bm.faces:
+            if f.calc_area() > 0.35 or len(f.verts) > 60:
+                continue
+            c, n, open_ = f.calc_center_median(), f.normal, False
+            for v in [c, *(c.lerp(v.co, 0.9) for v in f.verts)]:
+                p = v + n * 0.0006
+                for d in dirs:
+                    q = d if d.dot(n) > 0 else -d
+                    if tree.ray_cast(p, (q + n * 0.25).normalized(), 0.02)[0] is None:
+                        open_ = True
+                        break
+                if open_:
+                    break
+            if not open_:
+                dead.append(f)
+        if dead and len(dead) < len(bm.faces):
+            gone += len(dead)
+            bmesh.ops.delete(bm, geom=dead, context="FACES")
+            bm.to_mesh(o.data)
+        bm.free()
+    print("BAKE buried faces removed", gone)
+
+
+def shrink_unseen(o):
+    """Undersides and the closed-off corridor get a smaller share of the map."""
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    lay = bm.loops.layers.uv["Light"]
+    seen = set()
+    for f in bm.faces:
+        if f in seen:
+            continue
+        isl, todo = [], [f]
+        seen.add(f)
+        while todo:
+            g = todo.pop()
+            isl.append(g)
+            for l in g.loops:
+                for m in l.edge.link_loops:
+                    if m.face not in seen and (m[lay].uv - l.link_loop_next[lay].uv).length < 1e-6:
+                        seen.add(m.face)
+                        todo.append(m.face)
+        area = sum(g.calc_area() for g in isl) or 1e-9
+        nz = sum(g.normal.z * g.calc_area() for g in isl) / area
+        c = sum((g.calc_center_median() * g.calc_area() for g in isl), Vector()) / area
+        k = 1.0
+        if nz < -0.7 and c.z < 2.5:
+            k = 0.45
+        if c.x > -1.32 and c.y < 0.86:
+            k *= 0.5
+        if k < 1:
+            for g in isl:
+                for l in g.loops:
+                    l[lay].uv *= k
+    bm.to_mesh(o.data)
+    bm.free()
+
+
 def select(obs):
     bpy.ops.object.select_all(action="DESELECT")
     for o in obs:
@@ -93,7 +179,7 @@ def join(obs, name):
     return o
 
 
-def unwrap(obs, size):
+def unwrap(obs, size, a_margin=1.5, a_shape="CONCAVE"):
     """One non-overlapping UV set over all objects, scaled by their density."""
     for o in obs:
         uv = o.data.uv_layers
@@ -103,11 +189,22 @@ def unwrap(obs, size):
         # `density` as a per-face value survives the join below.
         a = o.data.attributes.new("density", "FLOAT", "FACE")
         a.data.foreach_set("value", [float(o.get("density", 1))] * len(o.data.polygons))
+    # Small parts may stretch a little: fewer, larger pieces waste less margin.
+    for small in (False, True):
+        part = [o for o in obs if (max(o.dimensions) * float(o.get("density", 1)) < 0.35) == small]
+        if not part:
+            continue
+        select(part)
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.select_all(action="SELECT")
+        bpy.ops.uv.smart_project(angle_limit=math.radians(80 if small else 60), island_margin=0, area_weight=0.6,
+                                 correct_aspect=False, scale_to_bounds=False)
+        bpy.ops.object.mode_set(mode="OBJECT")
     select(obs)
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0, area_weight=0.6, correct_aspect=False, scale_to_bounds=False)
     # smart_project scales everything to fit; bring back real metres first.
     bpy.ops.uv.average_islands_scale()
     bpy.ops.object.mode_set(mode="OBJECT")
@@ -117,10 +214,11 @@ def unwrap(obs, size):
         a = np.zeros(len(layer) * 2, np.float32)
         layer.foreach_get("uv", a)
         layer.foreach_set("uv", a * k)
+        shrink_unseen(o)
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.uv.select_all(action="SELECT")
     bpy.ops.uv.pack_islands(rotate=True, rotate_method="AXIS_ALIGNED", scale=True, margin_method="FRACTION",
-                            margin=3.2 / size, shape_method="AABB")
+                            margin=a_margin / size, shape_method=a_shape)
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
@@ -217,7 +315,6 @@ def encode(path, mask):
     bpy.data.images.remove(img)
     rgb = np.maximum(px.reshape(h, w, -1)[..., :3], 0)
     top = float(np.percentile(rgb[mask > 0].max(1), 99.7))
-    rgb = fill(rgb, mask)
     v = np.sqrt(np.clip(rgb / top, 0, 1)) * 255
     noise = np.random.default_rng(1).random((h, w, 1), np.float32) - 0.5
     out = np.ones((h, w, 4), np.float32)
@@ -246,6 +343,8 @@ def main(a):
     print("BAKE nodes", {k: len(v) for k, v in groups.items()})
     baked = [o for k, v in groups.items() if not k.startswith(UNBAKED) and k != "outside" for o in v]
     t = time.time()
+    cull_buried(baked)
+    baked = [o for o in baked if len(o.data.polygons)]
     unwrap(baked, a.size)
     coverage(baked, a.size)
     if a.stats:
@@ -277,19 +376,19 @@ def main(a):
         flat.cycles(a.samples, (64, 64))
         sc = bpy.context.scene
         sc.render.bake.use_clear = True
-        sc.render.bake.margin = 6
-        sc.render.bake.margin_type = "EXTEND"
+        # No margin here: smearing noisy border texels outwards is what makes
+        # speckled seams. The gaps are filled before denoising instead.
+        sc.render.bake.margin = 0
         sc.render.bake.use_pass_direct = sc.render.bake.use_pass_indirect = True
         sc.render.bake.use_pass_color = False
         sc.cycles.max_bounces = 10
         sc.cycles.diffuse_bounces = 8
         sc.cycles.glossy_bounces = 2
-        mask = None
         for g in a.groups or lights.GROUPS:
             if g in lights.LAMPS and g not in at:
                 continue
             t = time.time()
-            img = bpy.data.images.new("bake_" + g, a.size, a.size, alpha=False, float_buffer=True, is_data=True)
+            img = bpy.data.images.new("bake_" + g, a.size, a.size, alpha=True, float_buffer=True, is_data=True)
             for s in one.material_slots:
                 nt = s.material.node_tree
                 n = nt.nodes.get("BAKE") or nt.nodes.new("ShaderNodeTexImage")
@@ -299,11 +398,13 @@ def main(a):
             sc.cycles.samples = a.samples * (2 if g in lights.NATURAL else 1)
             select([one])
             bpy.ops.object.bake(type="DIFFUSE")
-            if mask is None:
-                px = np.empty(a.size * a.size * 4, np.float32)
-                img.pixels.foreach_get(px)
-                mask = px.reshape(a.size, a.size, 4)[..., 3]
-                mask = (mask > 0.5).astype(np.float32) if mask.min() < 0.5 else (px.reshape(a.size, a.size, 4)[..., :3].max(2) > 0).astype(np.float32)
+            px = np.empty(a.size * a.size * 4, np.float32)
+            img.pixels.foreach_get(px)
+            px = px.reshape(a.size, a.size, 4)
+            mask = (px[..., 3] > 0.5).astype(np.float32)
+            px[..., :3], px[..., 3] = fill(px[..., :3], mask), 1
+            img.pixels.foreach_set(px.ravel())
+            img.update()
             path = os.path.join(a.out, g + ".exr")
             denoise(img, path)
             bpy.data.images.remove(img)

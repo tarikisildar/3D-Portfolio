@@ -54,6 +54,7 @@ Node names the site relies on:
 | Node | Meaning |
 | --- | --- |
 | `shot_<section>` | Cameras |
+| `look_<place>` | Cameras for looking around the flat, not tied to a page |
 | `hotspot_<section>` | Clickable section markers |
 | `static` | Merged geometry that is never cut |
 | `cut` | Walls, windows, doors and curtains: clipped by the section plane |
