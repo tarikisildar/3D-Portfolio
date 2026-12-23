@@ -176,9 +176,12 @@ async function readEntries(files: PostFile[], startDate?: string): Promise<LogEn
   );
   const visible = entries.filter((e) => e.body && (!e.draft || SHOW_DRAFTS));
 
-  const start = Date.parse(startDate ?? visible[0]?.date ?? '');
+  // A `date:` line that can't be read ("late September") must not turn every
+  // day into day 1, so the first entry's own date stands in for it.
+  const written = Date.parse(startDate ?? '');
+  const start = Number.isNaN(written) ? Date.parse(visible[0]?.date ?? '') : written;
   for (const e of visible) {
-    e.day = Number.isNaN(start) ? 1 : Math.round((Date.parse(e.date) - start) / DAY_MS) + 1;
+    e.day = Math.round((Date.parse(e.date) - start) / DAY_MS) + 1;
   }
   return visible;
 }

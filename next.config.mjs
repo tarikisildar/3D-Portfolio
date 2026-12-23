@@ -1,6 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  images: {
+    // AVIF first: the photo pages are the heaviest part of the site after the room.
+    formats: ['image/avif', 'image/webp'],
+  },
   // Disable error overlay in production
   onDemandEntries: {
     // Keep pages in memory for longer
