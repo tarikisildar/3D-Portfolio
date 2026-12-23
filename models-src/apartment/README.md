@@ -45,6 +45,6 @@ Node names the site relies on:
 | `ceiling` | Faces down only, so the overview sees through it |
 | `shade_<lamp>`, `bulb_<lamp>` | Glowing parts of a lamp |
 | `glow_<thing>` | Small always-on lights |
-| `screen_<name>` | Displays (`screen_procrastinate`, `screen_tv` are blank and take video) |
+| `screen_<name>` | Displays (`screen_procrastinate` is blank and takes video, the others carry a picture) |
 | `object_<name>` | Separate, clickable things (`object_boombox`, `object_monkey`, ...) |
 | `glass`, `mirror` | Panes and the round mirror |

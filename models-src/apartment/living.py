@@ -745,7 +745,7 @@ def rug():
 
 
 def tv_corner():
-    with place((-4.86, -2.18, 0), rz=-97, density=1.5):
+    with place((-4.86, -2.18, 0), rz=83, density=1.5):
         # Local: width along x, screen faces -y (towards the sofa)
         box("TV unit", (0, 0, 0.32), (1.20, 0.40, 0.36), "#77787a", "satin", r=0.008)
         box("TV unit top", (0, 0, 0.505), (1.22, 0.42, 0.018), "#3c3d40", "satin", r=0.004)
@@ -758,7 +758,9 @@ def tv_corner():
             for sy in (-0.15, 0.15):
                 tube("TV unit leg", [(sx, sy, 0.14), (sx * 1.04, sy * 1.1, 0)], [0.016, 0.01], BLACK, n=8)
         box("TV", (0, 0.02, 0.92), (1.12, 0.035, 0.65), "#141416", "satin", r=0.006)
-        quad("screen_tv", (0, 0.0015, 0.925), 1.095, 0.617, "gloss", normal="-y", color="#0b0c0f", tag="keep")
+        quad("TV panel", (0, 0.0018, 0.925), 1.095, 0.617, "gloss", normal="-y", color="#0b0c0f")
+        # The meme that has always been on this TV, pillarboxed.
+        picture("screen_tv", "meme", (0, 0.0008, 0.925), 0.925, 0.617, "-y", tag="screen")
         for sx in (-0.36, 0.36):
             tube("TV foot", [(sx, 0.02, 0.60), (sx, -0.10, 0.517)], 0.008, BLACK, n=6)
             tube("TV foot", [(sx, 0.02, 0.60), (sx, 0.13, 0.517)], 0.008, BLACK, n=6)
