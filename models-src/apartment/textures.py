@@ -70,7 +70,10 @@ def floor():
     n, strips = 1024, 16
     tones = np.array([[0.74, 0.64, 0.51], [0.66, 0.55, 0.425], [0.57, 0.455, 0.345],
                       [0.475, 0.37, 0.28], [0.79, 0.70, 0.575], [0.62, 0.51, 0.39]])
-    smoke = np.array([0.30, 0.225, 0.17])
+    # Measured against the white wall the real floor is a shade paler and less
+    # orange than its photo.
+    tones = np.clip(tones * [1.02, 1.07, 1.18], 0, 1)
+    smoke = np.array([0.31, 0.245, 0.195])
     img = np.zeros((n, n, 3))
     g = grain(n, n)
     soft = fbm(n, n, 4, 24, 4)

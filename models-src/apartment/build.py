@@ -47,7 +47,7 @@ VIEWS = {
     "sink": ((1.9, 1.35, 1.5), (2.1, 3.1, 1.05), 24),
 }
 MOODS = {
-    "day": ("day",), "dusk": ("dusk", "arc"),
+    "day": ("day",), "dusk": ("dusk", "arc", "paper", "lantern"),
     "evening": ("night", "arc", "sage", "paper", "lantern", "kitchen", "hall"),
     "all": ("night", "arc", "sage", "paper", "lantern", "spots", "kitchen", "hall"),
 }

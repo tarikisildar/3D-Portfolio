@@ -226,7 +226,7 @@ def build(tex):
     wall("Wall N", "x", N, W, E_, 0.22, [(-0.34, 0.53, 0, 2.05)], outer=1)
     wall("Wall S", "x", S, W, -1.30, 0.22, outer=-1)
     wall("Wall W", "y", W, S - 0.22, N + 0.22, 0.22,
-         [(-1.69, -0.53, 0.86, 2.2), (-0.24, 1.69, 0.0, 2.25), (1.88, 3.04, 0.86, 2.2)], outer=-1)
+         [(-1.69, -0.53, 0.86, 2.2), (-0.24, 1.69, 0.0, 2.25), (1.88, 2.80, 0.86, 2.2)], outer=-1)
     wall("Wall E", "y", E_, 1.01, N + 0.22, 0.22, [(1.64, 2.51, 0.06, 2.12)], outer=1)
 
     # Inner walls
@@ -262,11 +262,11 @@ def build(tex):
         skirting(a, b, s)
 
     # Windows and the French balcony
-    window("Dining window", 1.88, 3.04, 0.86, 2.2)
+    window("Dining window", 1.88, 2.80, 0.86, 2.2)
     window("TV window", -1.69, -0.53, 0.86, 2.2)
     window("French door", -0.24, 1.69, 0.03, 2.25, leaves=2)
     window("Kitchen door", 1.64, 2.51, 0.06, 2.12, x=E_, side=1)
-    reveal_sill(1.88, 3.04, 0.86)
+    reveal_sill(1.88, 2.80, 0.86)
     reveal_sill(-1.69, -0.53, 0.86)
     box2("Kitchen step", (E_ - 0.03, 1.60, 0), (E_ + 0.085, 2.55, 0.068), "#bfae92", "satin", r=0.008)
     # Balcony railing outside the French door
@@ -276,7 +276,7 @@ def build(tex):
     for z in (0.08, 0.98):
         bar("Rail", (W - 0.27, -0.24, z), (W - 0.27, 1.69, z), 0.028, "#3d4742", tag="out")
 
-    radiator((W + 0.02, 2.46, 0.16), 1.0, 0.52)
+    radiator((W + 0.02, 2.24, 0.16), 0.86, 0.52)
     radiator((W + 0.02, -1.11, 0.16), 0.9, 0.52)
     radiator((0.47, 0.985, 0.13), 0.56, 0.76, axis="x", d=0.09)
 
@@ -287,7 +287,7 @@ def build(tex):
     rod(-1.86, -0.56, z, W + 0.10)
     curtain("Curtain door south", -0.46, 0.06, 0.02, z, W + 0.10, 8)
     curtain("Curtain door north", 1.22, 1.84, 0.02, z, W + 0.10, 9, tied=(1.15, 0.42, 1.0))
-    curtain("Curtain dining", 1.95, 2.42, 0.02, z, W + 0.105, 8, tied=(1.0, 0.35, 0.0))
+    curtain("Curtain dining", 1.90, 2.34, 0.02, z, W + 0.13, 8, tied=(1.0, 0.35, 0.0), lean=0.13)
     curtain("Curtain tv", -1.84, -1.58, 0.75, z, W + 0.10, 4)
 
     # Doorways

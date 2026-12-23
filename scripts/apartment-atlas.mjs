@@ -133,7 +133,58 @@ function boombox(w, h) {
 const cover = (w, h, bg, body) => svg(w, h, `<rect width="${w}" height="${h}" fill="${bg}"/>${body}`);
 const F = 'font-family="Helvetica Neue, Helvetica" font-weight="800"';
 
+/** The desk's scorched laminate: ochre boards with dark burns along the grain. */
+const desk = (() => {
+  const r = rand(23);
+  let b = '';
+  for (let i = 0; i < 6; i++)
+    b += `<rect y="${i * 50}" width="624" height="50" fill="${['#b08a50', '#a57d45', '#ba945a', '#a88249', '#b38c52', '#9f7842'][i]}"/><rect y="${i * 50}" width="624" height="1.5" fill="#5b3f22" opacity=".55"/>`;
+  for (let i = 0; i < 130; i++) {
+    const y = r() * 300;
+    b += `<path d="M${r() * 560 - 40} ${y} q${50 + r() * 60} ${r() * 8 - 4} ${120 + r() * 160} 0" fill="none" stroke="#6b4a26" stroke-width="${0.5 + r() * 1.3}" opacity="${0.15 + r() * 0.3}"/>`;
+  }
+  // Scorch marks come in streaky clusters, spread over the whole top.
+  for (let i = 0; i < 18; i++) {
+    const [cx, cy, wide] = [((i * 0.382 + r() * 0.12) % 1) * 624, ((i * 0.618 + r() * 0.1) % 1) * 300, 26 + r() * 46];
+    for (let k = 0; k < 9; k++)
+      b += `<ellipse cx="${cx + (r() - 0.5) * wide * 1.6}" cy="${cy + (r() - 0.5) * 34}" rx="${wide * (0.4 + r() * 0.8)}" ry="${1.5 + r() * 5}" fill="#3a2411" opacity="${0.14 + r() * 0.3}" filter="url(#burn)"/>`;
+  }
+  for (let i = 0; i < 4; i++) {
+    const [cx, cy] = [80 + i * 150 + r() * 60, r() * 280 + 10];
+    b += `<ellipse cx="${cx}" cy="${cy}" rx="4" ry="2.2" fill="#2c1b0d"/><ellipse cx="${cx}" cy="${cy}" rx="9" ry="4.5" fill="none" stroke="#4a3018" stroke-width="1.4" opacity=".6"/>`;
+  }
+  return svg(624, 300, b, '<filter id="burn" x="-40%" y="-80%" width="180%" height="260%"><feGaussianBlur stdDeviation="6 1.6"/></filter>');
+})();
+
+/** The dark floral cushion: cream, sage and ochre blooms on near black. */
+const floral = (() => {
+  const r = rand(41);
+  let b = '<rect width="256" height="256" fill="#17171a"/>';
+  for (let i = 0; i < 26; i++)
+    b += `<path d="M0 0 q14 -13 34 -3 q-17 13 -34 3" fill="${['#4e5a48', '#6f7a63', '#39443a'][i % 3]}" transform="translate(${r() * 256} ${r() * 256}) rotate(${r() * 360})"/>`;
+  for (let i = 0; i < 15; i++) {
+    const c = ['#e6e0cf', '#c08a35', '#d9cfb4', '#a7573c'][i % 4];
+    let f = '';
+    for (let k = 0; k < 6; k++) f += `<ellipse cx="0" cy="-10" rx="6.5" ry="10.5" fill="${c}" transform="rotate(${k * 60})"/>`;
+    b += `<g transform="translate(${(i % 4) * 66 + r() * 30} ${Math.floor(i / 4) * 66 + r() * 30}) scale(${0.75 + r() * 0.6})">${f}<circle r="4.6" fill="#3a2a16"/></g>`;
+  }
+  return svg(256, 256, b);
+})();
+
+/** The Christmas calendar card, open doors and all. */
+const xmas = (() => {
+  const r = rand(77);
+  let b = '<rect width="150" height="200" fill="#1c1a24"/>';
+  for (let i = 0; i < 46; i++) b += `<circle cx="${r() * 150}" cy="${46 + r() * 150}" r="${1.4 + r() * 4}" fill="${['#c8543f', '#e7dcc2', '#d9a441', '#4f7a5c', '#e58f7d'][i % 5]}"/>`;
+  for (let i = 0; i < 12; i++) b += `<rect x="${12 + (i % 4) * 34}" y="${62 + Math.floor(i / 4) * 44}" width="22" height="26" fill="${i % 5 ? 'none' : '#0a0a0d'}" stroke="#e7dcc2" stroke-opacity=".5"/>`;
+  return svg(150, 200, `${b}<text x="75" y="30" font-size="15" text-anchor="middle" fill="#f3ead6" font-family="Bradley Hand, Marker Felt, cursive">Frohe Weihnachten</text>`);
+})();
+
 const items = {
+  desk: [624, 300, desk],
+  floral: [256, 256, floral],
+  xmas: [150, 200, xmas],
+  reise: [180, 120, svg(180, 120, `<rect width="180" height="120" fill="#c9cbc8"/><path d="M0 92 L48 58 L80 82 L118 44 L180 92 V120 H0 Z" fill="#a7aeac"/><text x="90" y="76" font-size="42" text-anchor="middle" fill="#3f4745" font-family="Bradley Hand, Marker Felt, cursive">Reise</text>`)],
   poster: [500, 700, heya(500, 700)],
   collage: [500, 700, collage(500, 700)],
   cv: [420, 594, await sharp(PIC('cv.png')).trim().resize(400, 574, { fit: 'contain', background: '#fbfaf6' }).extend({ top: 10, bottom: 10, left: 10, right: 10, background: '#fbfaf6' }).png().toBuffer()],
