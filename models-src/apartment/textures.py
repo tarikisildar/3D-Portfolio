@@ -10,7 +10,7 @@ import os
 import bpy
 import numpy as np
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "textures")
+OUT = os.environ.get("TEX_OUT") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "textures")
 rng = np.random.default_rng(11)
 
 
@@ -65,33 +65,45 @@ def grain(h, w, fine=1.0):
 
 
 def floor():
-    """Three-strip laminate: short staves in honey, tan and walnut."""
-    n, strips = 1024, 18
-    tones = np.array([[0.80, 0.69, 0.54], [0.72, 0.60, 0.45], [0.61, 0.485, 0.36],
-                      [0.50, 0.385, 0.285], [0.85, 0.755, 0.61], [0.67, 0.55, 0.42]])
+    """Walnut-look laminate: staves from cream to smoky brown, with the dark
+    cloudy figure that runs along the boards in the real flat."""
+    n, strips = 1024, 16
+    tones = np.array([[0.74, 0.64, 0.51], [0.66, 0.55, 0.425], [0.57, 0.455, 0.345],
+                      [0.475, 0.37, 0.28], [0.79, 0.70, 0.575], [0.62, 0.51, 0.39]])
+    smoke = np.array([0.30, 0.225, 0.17])
     img = np.zeros((n, n, 3))
     g = grain(n, n)
-    g2 = fbm(n, n, 4, 28, 4)
+    soft = fbm(n, n, 4, 24, 4)
+    # Long thin clouds, bent a little so they do not look ruled.
+    fig = 0.65 * fbm(n, n, 3, 34, 4) + 0.35 * fbm(n, n, 7, 12, 4)
+    bend = ((fbm(n, n, 4, 3, 3) - 0.5) * 90).astype(int)
+    fig = fig[np.arange(n)[:, None], (np.arange(n)[None] + bend) % n]
     edges = np.linspace(0, n, strips + 1).astype(int)
     last = -1
     for s in range(strips):
         a, b = edges[s], edges[s + 1]
-        cuts = np.sort((np.arange(3) + rng.uniform(-0.28, 0.28, 3)) / 3 + rng.random())
-        rows = (np.arange(n) / n)
-        which = np.searchsorted(np.sort(cuts % 1.0), rows) % 3
-        cols = []
-        for _ in range(3):
+        k = 2 + (s % 2)
+        cuts = np.sort(((np.arange(k) + rng.uniform(-0.3, 0.3, k)) / k + rng.random()) % 1.0)
+        which = np.searchsorted(cuts, np.arange(n) / n) % k
+        cols, shift = [], []
+        for _ in range(k):
             t = rng.choice([i for i in range(6) if i != last])
             last = t
-            cols.append(tones[t] * rng.uniform(0.94, 1.06))
-        roll = rng.integers(0, n)
-        gg, hh = np.roll(g, roll, 0)[:, a:b], np.roll(g2, roll, 0)[:, a:b]
-        base = np.array(cols)[which][:, None, :]
-        m = 0.76 + 0.38 * gg + 0.22 * (hh - 0.5)
-        block = base * m[..., None]
+            cols.append(tones[t] * rng.uniform(0.95, 1.05))
+            shift.append((rng.integers(0, n), rng.integers(0, n)))
+        block = np.zeros((n, b - a, 3))
+        for q in range(k):
+            r, c = shift[q]
+            gg, hh, ff = (np.roll(x, (r, c), (0, 1))[:, a:b] for x in (g, soft, fig))
+            m = 0.80 + 0.30 * gg + 0.20 * (hh - 0.5)
+            base = cols[q] * m[..., None]
+            # Only the darkest part of the clouds shows, with a soft edge.
+            w = np.clip((0.47 - ff) / 0.17, 0, 1)[..., None] ** 1.4 * 0.66
+            rows = which == q
+            block[rows] = (base * (1 - w) + smoke * (0.8 + 0.4 * gg[..., None]) * w)[rows]
         joint = np.abs(np.diff(which, prepend=which[-1])) > 0
-        block[joint] *= 0.62
-        block[:, 0] *= 0.66 if s % 3 == 0 else 0.84
+        block[joint] *= 0.66
+        block[:, 0] *= 0.68 if s % 2 == 0 else 0.86
         img[:, a:b] = block
     save("floor", img)
 
