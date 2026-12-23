@@ -31,6 +31,12 @@ UNBAKED = ("bulb_", "glass", "mirror", "screen", "keep", "out")
 
 def bucket(o):
     tag = str(o.get("tag", ""))
+    if not tag:
+        # Tall kitchen and hall furniture is sliced with the walls. Left whole
+        # it would show its dark, never-lit back in the overview.
+        box = [o.matrix_world @ Vector(c) for c in o.bound_box]
+        if min(p.x for p in box) > -0.64 and max(p.z for p in box) > 1.32:
+            return "cut"
     if o.name.startswith("glass"):
         return "glass"
     if tag in ("cut", "ceiling", "mirror"):
@@ -332,6 +338,10 @@ def main(a):
     os.makedirs(a.out, exist_ok=True)
     foot = flat.build()
     cameras.build()
+    for o in bpy.data.objects:
+        if o.name.split(".")[0] == "Tall unit":
+            box = [o.matrix_world @ Vector(c) for c in o.bound_box]
+            foot.append((min(p.x for p in box), min(p.y for p in box), max(p.x for p in box), max(p.y for p in box)))
     lights.setup()
     meshes = [o for o in bpy.data.objects if o.type == "MESH"]
     groups = {}

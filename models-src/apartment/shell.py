@@ -101,7 +101,7 @@ def reveal_sill(y0, y1, z, x=W):
 def radiator(c, w, h, axis="y", d=0.10):
     """Panel radiator with vertical flutes; c is the bottom centre of its back."""
     rz = 0 if axis == "y" else 90
-    with place(c, rz=rz):
+    with place(c, rz=rz, density=2):
         n = max(int(w / 0.036), 4)
         def fn(u, v):
             s = u * n * 2 * math.pi
@@ -132,7 +132,7 @@ def curtain(name, y0, y1, z0, z1, x, folds, tied=None, amp=0.028, lean=0.0):
         y = y0 + (y1 - y0) * yc + 0.012 * math.sin(s * 0.5 + v * 5 + ph[2]) * (1 - v)
         return (x + dx + lean * (1 - v), y, z)
     ob = grid(name, fn, folds * 8, 14, "#f0ebe0", tex_material("fabric", TEX + "fabric.png", 0.95),
-              tag="cut", density=0.8, face=(1, 0, 0))
+              tag="cut", density=1.3, face=(1, 0, 0))
     box_uv(ob, 2.2)
     return ob
 
