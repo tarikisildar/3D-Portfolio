@@ -9,7 +9,10 @@ hand, so a change is an edited number and one command.
 | `shell.py` | Walls, floors, windows, doors, radiators, curtains |
 | `living.py`, `kitchen.py`, `hall.py` | Everything in the rooms |
 | `lights.py` | Light groups: `day`, `dusk`, `night` and one per lamp |
+| `cameras.py` | The camera and marker for each section |
 | `build.py` | Builds the scene and renders previews |
+| `bake.py` | Unwraps, bakes each light group, exports the model |
+| `../../scripts/pack-apartment.mjs` | Compresses a bake into `public/` |
 | `textures.py` | Paints floor, wood and fabric (run through Blender) |
 | `../../scripts/apartment-atlas.mjs` | Paints posters, covers and screens into one atlas |
 
@@ -18,6 +21,21 @@ hand, so a change is an edited number and one command.
 ```sh
 blender -b -P models-src/apartment/build.py -- --views desk,sofa --light evening --out /tmp/flat
 ```
+
+## Changing something
+
+1. Edit a number, for example the sofa in `living.py`, and render a preview as
+   above. `--light day`, `dusk`, `evening`, `all` or a list like `night,arc`.
+   `--views shot_home --cut 1.3` shows the overview the way the site does.
+2. Bake the light and pack everything for the site (about five minutes):
+
+```sh
+blender -b -P models-src/apartment/bake.py -- --samples 256 --out /tmp/flat-bake
+node scripts/pack-apartment.mjs /tmp/flat-bake
+```
+
+A new lamp is a mesh tagged `bulb_<name>` plus one line in `LAMPS` in
+`lights.py`. The site reads its light groups from `light.json`.
 
 ## What the website loads
 
