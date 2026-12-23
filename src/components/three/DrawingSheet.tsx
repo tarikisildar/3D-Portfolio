@@ -5,6 +5,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useChapter } from './ChapterContext'
 import type { PageType } from './shots'
+import styles from './DrawingSheet.module.css'
 
 /**
  * The stage drawn as a sheet from an architect's set.
@@ -46,6 +47,9 @@ export function DrawingSheet({ view }: { view: PageType }) {
       <span className="sheet__crop sheet__crop--tr" />
       <span className="sheet__crop sheet__crop--bl" />
       <span className="sheet__crop sheet__crop--br" />
+      {/* The night drawing is dark and the page is not: a ruler laid along the
+          foot of the sheet takes one into the other. */}
+      {chapter.baked && <span className={styles.ruler} />}
 
       <div className="sheet__north">
         <svg viewBox="0 0 40 40" width="40" height="40">

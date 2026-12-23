@@ -4,8 +4,8 @@ import { useRef, useEffect, useState, useMemo } from 'react'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useSharedModel } from './ModelContext'
-import { CameraRig, type RigIntro } from './CameraRig'
-import { extractShots, deriveShots, resolveShots, type PageType } from './shots'
+import { CameraRig, fovForAspect, type RigIntro } from './CameraRig'
+import { extractLooks, extractShots, deriveShots, fitShot, resolveShots, type PageType } from './shots'
 import { useProcrastinate } from './ProcrastinateContext'
 import { useChapter } from './ChapterContext'
 import type { Chapter } from '@/data/chapters'
@@ -13,6 +13,9 @@ import { RoomLighting } from './RoomLighting'
 import { extractHotspots, type Hotspot } from './hotspots'
 import { HotspotMarkers } from './HotspotMarkers'
 import { setStageMoving } from './stageStatus'
+import { ApartmentRoom } from './apartment/ApartmentRoom'
+import { tour, useTour } from './apartment/tour'
+import { createRoute, planPose, roomToWorld } from './apartment/route'
 
 // Where the room sits, which model to load and any pre-Blender fallback shots
 // all come from the active chapter now — see src/data/chapters.ts. Camera shots
@@ -21,6 +24,14 @@ import { setStageMoving } from './stageStatus'
 // The ~300 lines that used to sit here (a hardcoded position table, an
 // on-screen debug panel for copying coordinates out of the running site, and a
 // camera animator built on module-level mutable singletons) are gone.
+
+/** The cut walls, in metres: what has to fit above the floor in the overview. */
+const OVERVIEW_HEIGHT = 1.4
+/** How far a marker's label reaches above its object in the overview, in metres. */
+const MARKER_HEIGHT = 0.62
+const UP = new THREE.Vector3(0, 1, 0)
+/** --bar-h in pixels. The stage runs up behind the top bar. */
+const BAR_HEIGHT = 52
 
 interface RoomSceneProps {
   page: PageType;
@@ -178,6 +189,8 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
   // drawn once that matches, so the first frames never show it from the
   // default camera. Keyed like the intro, by the loaded scene.
   const [placedKey, setPlacedKey] = useState<string | null>(null)
+  // A baked room is black until its first light has been added up.
+  const [litKey, setLitKey] = useState<string | null>(null)
   // Auto-framing needs the real viewport shape: the scene is a wide letterbox.
   const aspect = useThree((s) => s.size.width / s.size.height)
 
@@ -220,15 +233,105 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
     })
   }, [roomModel, aspect, chapter])
 
-  const shots = useMemo(
-    () => resolveShots(authoredShots, chapter.fallbackShots, derivedShots),
-    [authoredShots, chapter.fallbackShots, derivedShots]
-  )
+  // As numbers: the size object is replaced whenever the render loop starts or
+  // stops, and framing the room again on each of those would never end.
+  const width = useThree((s) => s.size.width)
+  const height = useThree((s) => s.size.height)
+  const { stop, sheet } = useTour()
+  const shots = useMemo(() => {
+    const resolved = resolveShots(authoredShots, chapter.fallbackShots, derivedShots)
+    const overview = chapter.baked?.overview
+    if (!overview) return resolved
+
+    const toWorld = roomToWorld(chapter)
+    for (const [section, view] of Object.entries(chapter.baked?.shots ?? {})) {
+      if (!view) continue
+      const position = new THREE.Vector3(...view.position).applyMatrix4(toWorld)
+      const target = new THREE.Vector3(...view.target).applyMatrix4(toWorld)
+      const quaternion = new THREE.Quaternion().setFromRotationMatrix(
+        new THREE.Matrix4().lookAt(position, target, UP)
+      )
+      resolved[section as PageType] = { position, quaternion, fov: view.fov }
+    }
+    const corners = overview.areas.flatMap(([x0, z0, x1, z1]) =>
+      [0, OVERVIEW_HEIGHT].flatMap((y) => [
+        new THREE.Vector3(x0, y, z0),
+        new THREE.Vector3(x1, y, z0),
+        new THREE.Vector3(x0, y, z1),
+        new THREE.Vector3(x1, y, z1),
+      ])
+    )
+    for (const corner of corners) corner.applyMatrix4(toWorld)
+    // The labels stand on tall things at the back; leave them room as well.
+    for (const { position } of hotspots) {
+      corners.push(position.clone().addScaledVector(UP, MARKER_HEIGHT * chapter.transform.scale))
+    }
+    const phone = width < 640
+    const angle = width < height * 1.2 ? overview.tall : overview.wide
+    const turn = THREE.MathUtils.degToRad(angle.turn)
+    const tilt = THREE.MathUtils.degToRad(angle.tilt)
+    const from = new THREE.Vector3(
+      -Math.sin(turn) * Math.cos(tilt),
+      Math.sin(tilt),
+      Math.cos(turn) * Math.cos(tilt)
+    ).transformDirection(toWorld)
+    const quaternion = new THREE.Quaternion().setFromRotationMatrix(
+      new THREE.Matrix4().lookAt(from, new THREE.Vector3(), new THREE.Vector3(0, 1, 0))
+    )
+    // Fill what the page chrome leaves free, an open sheet included.
+    const home = fitShot(
+      { position: from, quaternion, fov: angle.fov },
+      corners,
+      fovForAspect(angle.fov, width / height),
+      { width, height },
+      phone
+        ? { top: BAR_HEIGHT + (sheet.bottom ? 8 : 56), right: 10, bottom: Math.max(52, sheet.bottom), left: 10 }
+        : { top: BAR_HEIGHT + 10, right: 40, bottom: 20, left: Math.max(40, sheet.left) }
+    )
+    return { ...resolved, home }
+  }, [authoredShots, chapter, derivedShots, width, height, sheet, hotspots])
   const videoScreen = useMemo(
     () => roomModel?.scene.getObjectByName('screen_procrastinate') ?? null,
     [roomModel]
   )
-  const activeShot = shots[procrastinateMode ? 'procrastinate' : page]
+  const looks = useMemo(() => {
+    if (!roomModel?.maps || !chapter.baked?.looks) return {}
+    // Measured from the model itself, which may not be in the scene yet.
+    const toWorld = roomToWorld(chapter)
+    const turned = new THREE.Quaternion().setFromRotationMatrix(
+      new THREE.Matrix4().extractRotation(toWorld)
+    )
+    const found = extractLooks(roomModel.scene)
+    const inverse = roomModel.scene.parent
+      ? roomModel.scene.parent.matrixWorld.clone().invert()
+      : new THREE.Matrix4()
+    const back = new THREE.Quaternion().setFromRotationMatrix(
+      new THREE.Matrix4().extractRotation(inverse)
+    )
+    for (const look of Object.values(found)) {
+      look.position.applyMatrix4(inverse).applyMatrix4(toWorld)
+      look.quaternion.premultiply(back).premultiply(turned)
+    }
+    return found
+  }, [roomModel, chapter])
+  useEffect(() => {
+    const names = chapter.baked?.looks ?? {}
+    tour.setStops(
+      Object.keys(names)
+        .filter((id) => looks[id])
+        .map((id) => ({ id, label: names[id], ...planPose(looks[id], chapter) }))
+    )
+  }, [looks, chapter])
+  // Walking round the flat ends where anything else begins.
+  useEffect(() => tour.leave(), [page, chapter, procrastinateMode, pending])
+
+  const route = useMemo(
+    () => (chapter.baked?.plan ? createRoute(chapter.baked.plan, roomToWorld(chapter)) : undefined),
+    [chapter]
+  )
+  const activeShot = procrastinateMode
+    ? shots.procrastinate
+    : (stop && looks[stop]) || shots[page]
 
   // One arrival per room model: keyed on the loaded scene, not the chapter,
   // because the chapter switches a beat before its model has finished loading
@@ -263,15 +366,29 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
         intro={intro}
         holdIntro={pending !== null}
         onPlaced={setPlacedKey}
+        route={route}
       />
 
-      {bounds && <RoomLighting centre={bounds.centre} radius={bounds.radius} />}
+      {roomModel.maps ? (
+        <ApartmentRoom
+          room={roomModel.scene}
+          maps={roomModel.maps}
+          chapter={chapter}
+          onLit={() => setLitKey(roomModel.scene.uuid)}
+          interactive={!procrastinateMode && !pending}
+        />
+      ) : (
+        bounds && <RoomLighting centre={bounds.centre} radius={bounds.radius} />
+      )}
 
       <group
         ref={roomRef}
         // Bounds, shots and hotspots are still read from it while hidden:
         // Box3 and raycasting ignore visibility.
-        visible={placedKey === roomModel.scene.uuid}
+        visible={
+          placedKey === roomModel.scene.uuid &&
+          (!roomModel.maps || litKey === roomModel.scene.uuid)
+        }
         position={chapter.transform.position}
         scale={chapter.transform.scale}
         rotation={chapter.transform.rotation}
@@ -284,7 +401,7 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
           they would slide around the screen; and while travelling, where they
           would dot the overhead plan waiting under the map. They fade back in
           on arrival. */}
-      {!procrastinateMode && !cameraMoving && !pending && (
+      {!procrastinateMode && !cameraMoving && !pending && !stop && (
         <HotspotMarkers hotspots={hotspots} currentSection={page} />
       )}
 

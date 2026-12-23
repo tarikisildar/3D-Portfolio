@@ -1,0 +1,12 @@
+/* A scale rule in the page's own paper: a tick every 12px, a longer one every
+   60px, the way the metre grid above it is divided. */
+.ruler {
+  position: absolute;
+  inset: auto 0 0;
+  height: 9px;
+  border-top: 1px solid var(--page-ink);
+  background:
+    repeating-linear-gradient(to right, var(--page-ink) 0 1px, transparent 1px 60px) 0 0 / 100% 7px no-repeat,
+    repeating-linear-gradient(to right, var(--page-ink) 0 1px, transparent 1px 12px) 0 0 / 100% 3px no-repeat,
+    var(--page-plaster);
+}

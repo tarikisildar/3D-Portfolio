@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { Canvas } from '@react-three/fiber'
 import { Loader } from '@react-three/drei'
@@ -11,9 +11,15 @@ import type { PageType } from './shots'
 import { useProcrastinate } from './ProcrastinateContext'
 import { MapTransition } from './MapTransition'
 import { TravelSound } from './TravelSound'
+import { setStageHeight } from './stageStatus'
 import { useChapter } from './ChapterContext'
 import { DrawingSheet, SheetHeading } from './DrawingSheet'
 import { DEFAULT_CHAPTER_ID } from '@/data/chapters'
+import { FlatSheet } from './apartment/FlatSheet'
+import { HoverLabel } from './apartment/HoverLabel'
+import { useLightStore } from './apartment/lightStore'
+import { NIGHT_SHEET } from './apartment/nightSheet'
+import { StageFallback, hasWebGL } from './StageFallback'
 
 // Map paths to page types
 const getPageTypeFromPath = (path: string): PageType => {
@@ -33,6 +39,20 @@ export default function Scene3D() {
   const [busy, setBusy] = useState(false)
   const previousPathRef = useRef(pathname)
   const { active: procrastinating } = useProcrastinate()
+  const { dark } = useLightStore()
+  const [drawable, setDrawable] = useState(hasWebGL)
+
+  // How much of the canvas this page shows, for the camera to compose in.
+  const frame = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const element = frame.current
+    if (!element) return
+    const measure = () => setStageHeight(element.clientHeight)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
 
   // IMPORTANT: Don't use a key on the Canvas to prevent complete re-creation
   // This ensures the camera animation works
@@ -52,7 +72,9 @@ export default function Scene3D() {
   }, [pathname])
 
   return (
-    <div style={{ width: '100%', height: '100%', position: 'relative' }}>
+    <div ref={frame} style={{ width: '100%', height: '100%', position: 'relative', ...(dark && drawable ? NIGHT_SHEET : null) }}>
+      <div className="absolute inset-x-0 top-0" style={{ height: 'var(--stage-max)' }}>
+      <StageFallback drawable={drawable} onFail={() => setDrawable(false)}>
       {/* CRITICAL: No key prop here - we want the Canvas to persist between route changes */}
       <Canvas
         shadows
@@ -85,9 +107,13 @@ export default function Scene3D() {
         </Suspense>
         <SheetHeading />
       </Canvas>
+      </StageFallback>
+      </div>
 
       <DrawingSheet view={procrastinating ? 'procrastinate' : currentPage} />
       <RoomUnderConstruction />
+      {drawable && !procrastinating && <FlatSheet />}
+      <HoverLabel />
       {/* The era selector now lives in the top bar. What is left here belongs
           to the room itself, clustered clear of the section rail — on a 390px
           screen the old row overflowed the viewport and pushed Procrastinate
@@ -193,9 +219,10 @@ function ProcrastinateControls({ page }: { page: PageType }) {
   return (
     <div className="flex gap-2">
       {page !== 'home' && (
-        <button onClick={goHome} className={controlClass} style={controlType}>
-          <span aria-hidden className="mr-1.5">&larr;</span>
-          Back home
+        <button onClick={goHome} aria-label="Back home" className={controlClass} style={controlType}>
+          <span aria-hidden className="sm:mr-1.5">&larr;</span>
+          {/* On a phone the arrow has to do: the row is full. */}
+          <span className="hidden sm:inline">Back home</span>
         </button>
       )}
       {canProcrastinate && (

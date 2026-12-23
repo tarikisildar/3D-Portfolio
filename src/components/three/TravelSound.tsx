@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { isMuted, onMutedChange, setMuted } from '@/utils/roomAudio'
 import { useChapter } from './ChapterContext'
 
 /**
@@ -15,25 +16,17 @@ import { useChapter } from './ChapterContext'
  */
 const TRACK = '/sfx/indiana-jones-theme-song.mp3'
 
-const STORAGE_KEY = 'travel-sound-muted'
 const VOLUME = 0.45
 const FADE_OUT_MS = 700
 
 export function TravelSound() {
   const { pending, all } = useChapter()
 
-  const [muted, setMuted] = useState(false)
-  const [ready, setReady] = useState(false)
+  // One switch for everything on the stage: this cue, the lamps, the boombox.
+  const muted = useSyncExternalStore(onMutedChange, isMuted, () => false)
 
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const fadeRef = useRef<number | null>(null)
-
-  // Restore the preference before anything can play. Read in an effect rather
-  // than a useState initialiser so server and client render the same markup.
-  useEffect(() => {
-    setMuted(window.localStorage.getItem(STORAGE_KEY) === '1')
-    setReady(true)
-  }, [])
 
   const stopFade = useCallback(() => {
     if (fadeRef.current !== null) {
@@ -52,7 +45,7 @@ export function TravelSound() {
 
   // Start on departure, fade out on arrival.
   useEffect(() => {
-    if (!ready || muted) return
+    if (muted) return
 
     if (!pending) {
       // Not travelling: ease the cue out rather than cutting it dead.
@@ -86,19 +79,14 @@ export function TravelSound() {
     // Rejected when the browser has not seen a user gesture. Travelling is
     // always click-driven, so this is rare — and silence is a fine outcome.
     audio.play().catch(() => {})
-  }, [pending, muted, ready, stopFade, halt])
+  }, [pending, muted, stopFade, halt])
 
   // Never leave the cue playing behind us.
   useEffect(() => () => halt(), [halt])
 
-  const toggle = () => {
-    setMuted((wasMuted) => {
-      const next = !wasMuted
-      window.localStorage.setItem(STORAGE_KEY, next ? '1' : '0')
-      if (next) halt()
-      return next
-    })
-  }
+  useEffect(() => {
+    if (muted) halt()
+  }, [muted, halt])
 
   // The cue only exists to accompany travel; with one chapter there is none.
   if (all.length < 2) return null
@@ -106,10 +94,10 @@ export function TravelSound() {
   return (
     <button
       type="button"
-      onClick={toggle}
+      onClick={() => setMuted(!muted)}
       aria-pressed={muted}
-      aria-label={muted ? 'Unmute travel sound' : 'Mute travel sound'}
-      title={muted ? 'Travel sound off' : 'Travel sound on'}
+      aria-label={muted ? 'Unmute sound' : 'Mute sound'}
+      title={muted ? 'Sound off' : 'Sound on'}
       className="pointer-events-auto flex h-9 w-9 shrink-0 items-center justify-center
                  rounded-full border border-[var(--rule-soft)] bg-[var(--veil-strong)]
                  text-[var(--ink-soft)] backdrop-blur-md transition-colors

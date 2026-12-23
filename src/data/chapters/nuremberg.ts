@@ -1,5 +1,6 @@
 import type { Chapter } from './types'
 import nurembergAbout from './nuremberg.about'
+import plan from './nuremberg.plan'
 
 export const NUREMBERG: Chapter = {
   id: 'nuremberg',
@@ -8,7 +9,43 @@ export const NUREMBERG: Chapter = {
   city: 'Nuremberg',
   coords: [49.4521, 11.0767],
   period: ['2025', null],
-  model: '/models/rooms/nuremberg.glb',
+  model: '/models/rooms/apartment.glb',
+  baked: {
+    light: '/models/rooms/apartment/',
+    // In the order they come on as it gets dark.
+    lamps: {
+      arc: { label: 'Arc lamp', evening: true, sound: 'foot' },
+      paper: { label: 'Paper lamp', evening: true, sound: 'cord' },
+      lantern: { label: 'Lantern', evening: true, sound: 'chain' },
+      sage: { label: 'Desk lamp', evening: true, sound: 'rocker' },
+      kitchen: { label: 'Kitchen', evening: true, sound: 'rocker' },
+      hall: { label: 'Hallway', sound: 'rocker' },
+      spots: { label: 'Ceiling light', sound: 'rocker' },
+    },
+    overview: {
+      // The living room, and the hallway with the kitchen. The hatched rooms
+      // may run out of the frame.
+      areas: [
+        [-5.6, -3.36, -1.16, 3.36],
+        [-1.16, -3.36, 4.42, -0.9],
+      ],
+      wide: { turn: -16, tilt: 38, fov: 28 },
+      tall: { turn: 25, tilt: 50, fov: 30 },
+    },
+    shots: {
+      projects: { position: [-2.2, 1.22, 0.85], target: [-4.7, 0.74, 1.72], fov: 36 },
+    },
+    looks: {
+      desk: 'Desk',
+      shelf: 'Shelf',
+      window: 'Window',
+      sofa: 'Sofa',
+      hall: 'Hallway',
+      kitchen: 'Kitchen',
+      coffee: 'Coffee corner',
+    },
+    plan,
+  },
   // The apartment is ~10.9m x 6.5m against Munich's ~3m square, and the model
   // already sits centred on its own origin. Scale matches Munich so a metre
   // means the same thing in both chapters — the new place should read as

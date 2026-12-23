@@ -33,6 +33,40 @@ export type ChapterContent = {
  * would mean authoring shots and writing content for sections that do not apply
  * to that period.
  */
+/** Two corners on the floor, in metres of the room model: [x0, z0, x1, z1]. */
+export type Rect = [number, number, number, number]
+
+/** x to the right, y up, z towards the viewer of the plan. */
+export type Metres = [x: number, y: number, z: number]
+
+/**
+ * Direction to look down on a room from, in degrees. `turn` 0 stands on the
+ * model's +z side, positive walks round towards -x; `tilt` 90 is a floor plan.
+ */
+export type OverviewAngle = { turn: number; tilt: number; fov: number }
+
+export type FloorPlan = {
+  extent: Rect
+  /** Solid parts of the walls. */
+  walls: Rect[]
+  /** Glass, as lines from one end to the other. */
+  windows: Rect[]
+  /** Hinge, free end when shut, free end when open. */
+  doors: [number, number, number, number, number, number][]
+  /** Rooms that are only hatched. */
+  closed: Rect[]
+  /** Rooms the camera can be in, and the doorways it walks through. */
+  rooms: Rect[]
+  doorways: {
+    joins: [number, number]
+    at: [number, number]
+    /** How far to keep straight on either side of it, in the order of `joins`. */
+    run: [number, number]
+  }[]
+  /** Where each lamp is drawn: near enough to find it, clear of its neighbours. */
+  lamps: Record<string, [number, number]>
+}
+
 export type Chapter = {
   /** Stable id; also the model filename under public/models/rooms/. */
   id: string
@@ -56,6 +90,50 @@ export type Chapter = {
    * will never arrive.
    */
   model?: string
+  /**
+   * Set for rooms whose light was baked in Blender, one map per light source
+   * (see models-src/apartment/README.md). They are drawn by
+   * src/components/three/apartment/ instead of with real-time lights, follow
+   * the time of day, and their lamps can be switched.
+   */
+  baked?: {
+    /** Folder with light.json and the maps, with a trailing slash. */
+    light: string
+    /**
+     * Lamps by group name. A group light.json has but this does not still
+     * works, under its own name; one listed here but not baked is ignored.
+     */
+    lamps: Record<
+      string,
+      {
+        label: string
+        /** Comes on by itself after dark. */
+        evening?: boolean
+        /** Which switch it has, for the click. */
+        sound?: 'chain' | 'rocker' | 'foot' | 'cord'
+      }
+    >
+    /**
+     * How the overview is framed. The camera is placed for the visitor's
+     * screen so that `areas` fills it, seen from `wide` or, on an upright
+     * screen, from `tall`.
+     */
+    overview?: {
+      /** Floor areas that must be in frame. */
+      areas: Rect[]
+      wide: OverviewAngle
+      tall: OverviewAngle
+    }
+    /**
+     * Section views that replace the model's own `shot_<section>` cameras, in
+     * metres of the room: a stage of another shape wants another picture.
+     */
+    shots?: Partial<Record<string, { position: Metres; target: Metres; fov: number }>>
+    /** Places to look from, authored as `look_<id>` cameras, with their names. */
+    looks?: Record<string, string>
+    /** The drawing visitors find their way around with. */
+    plan?: FloorPlan
+  }
   /**
    * Where the room sits in the scene. Shots authored inside the GLB are read
    * in world space, so they inherit this automatically — which is why a room

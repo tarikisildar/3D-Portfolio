@@ -9,6 +9,7 @@ import { useProcrastinate } from './ProcrastinateContext'
 import { useChapter } from './ChapterContext'
 import { DEFAULT_CHAPTER_ID } from '@/data/chapters'
 import type { Hotspot } from './hotspots'
+import { rigState } from './rigState'
 
 /**
  * Markers on the objects in the room you can actually use.
@@ -26,6 +27,9 @@ import type { Hotspot } from './hotspots'
  * rather than shown half-clipped. The narrow phone framing pushes some objects
  * off-frame entirely; the bottom rail still reaches those sections.
  */
+
+/** The top bar covers this much of the stage (--bar-h). */
+const BAR_HEIGHT = 52
 
 const projected = new THREE.Vector3()
 
@@ -54,8 +58,8 @@ export function HotspotMarkers({ hotspots, currentSection }: HotspotsProps) {
       const fits =
         x - half >= 4 &&
         x + half <= size.width - 4 &&
-        y - button.offsetHeight >= 4 &&
-        y <= size.height - 4
+        y - button.offsetHeight >= BAR_HEIGHT &&
+        y <= Math.min(size.height, rigState.stage || size.height) - 4
       button.style.visibility = fits ? '' : 'hidden'
     }
   })

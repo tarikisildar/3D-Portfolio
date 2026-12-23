@@ -1,3 +1,5 @@
+import { rigState } from './rigState'
+
 /**
  * Whether the stage camera is moving, readable from outside the Canvas.
  *
@@ -45,4 +47,20 @@ export function whenStageSettles({
     const cap = setTimeout(finish, maxWait)
     listeners.add(onChange)
   })
+}
+
+const resized = new Set<() => void>()
+
+/** Scene3D reports how much of the canvas the page leaves in view. */
+export function setStageHeight(height: number) {
+  if (height === rigState.stage) return
+  rigState.stage = height
+  for (const listener of resized) listener()
+}
+
+export function onStageHeight(listener: () => void) {
+  resized.add(listener)
+  return () => {
+    resized.delete(listener)
+  }
 }

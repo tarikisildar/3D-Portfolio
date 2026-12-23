@@ -3,11 +3,17 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import * as THREE from 'three'
 import { useChapter } from './ChapterContext'
+import { Lightmaps } from './apartment/lightmaps'
+import { LightRig } from './apartment/lightRig'
+import { lightStore } from './apartment/lightStore'
+import type { Chapter } from '@/data/chapters'
 
 interface ModelContextType {
   roomModel: {
     scene: THREE.Group
     isLoaded: boolean
+    /** The baked light, for rooms that have it; decides how the room is drawn. */
+    maps: Lightmaps | null
   } | null
   /** Set if the room could not be loaded after all retries. */
   error: string | null
@@ -86,6 +92,29 @@ async function loadRoom(url: string): Promise<THREE.Group> {
 }
 
 /**
+ * Open a room's baked light and download the maps this time of day calls for,
+ * alongside the model rather than after it. Switching a lamp on later fetches
+ * whatever is missing.
+ */
+async function loadLight(baked: NonNullable<Chapter['baked']>): Promise<Lightmaps> {
+  const maps = await Lightmaps.open(baked.light)
+  const known = Object.keys(baked.lamps)
+  const place = (id: string) => (known.includes(id) ? known.indexOf(id) : known.length)
+  lightStore.setLamps(
+    [...maps.groups.values()]
+      .filter((g) => g.kind === 'lamp')
+      .sort((a, b) => place(a.id) - place(b.id))
+      .map(({ id }) => ({
+        id,
+        label: baked.lamps[id]?.label ?? id[0].toUpperCase() + id.slice(1),
+        evening: baked.lamps[id]?.evening ?? false,
+      }))
+  )
+  await maps.fetch(LightRig.needed(maps, lightStore.get()))
+  return maps
+}
+
+/**
  * Loads the active chapter's room, and swaps it when the chapter changes.
  *
  * The old room is dropped from state and disposed *before* the next one is
@@ -97,16 +126,17 @@ async function loadRoom(url: string): Promise<THREE.Group> {
 export function ModelProvider({ children }: { children: React.ReactNode }) {
   const { chapter } = useChapter()
   const url = chapter.model
+  const baked = chapter.baked
 
-  const [scene, setScene] = useState<THREE.Group | null>(null)
+  const [room, setRoom] = useState<{ scene: THREE.Group; maps: Lightmaps | null } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
-    let loaded: THREE.Group | null = null
+    let loaded: { scene: THREE.Group; maps: Lightmaps | null } | null = null
 
     // Unload the outgoing room first.
-    setScene(null)
+    setRoom(null)
     setError(null)
 
     // A chapter whose room has not been built yet. Nothing to fetch, and not an
@@ -116,17 +146,18 @@ export function ModelProvider({ children }: { children: React.ReactNode }) {
     void (async () => {
       for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
         try {
-          const next = await loadRoom(url)
+          const [next, maps] = await Promise.all([loadRoom(url), baked ? loadLight(baked) : null])
 
           // The chapter changed (or we unmounted) while this was in flight.
           if (cancelled) {
             disposeModel(next)
+            maps?.dispose()
             return
           }
 
           prepareScene(next)
-          loaded = next
-          setScene(next)
+          loaded = { scene: next, maps }
+          setRoom(loaded)
           return
         } catch (err) {
           if (cancelled) return
@@ -143,12 +174,15 @@ export function ModelProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       cancelled = true
-      if (loaded) disposeModel(loaded)
+      if (loaded) {
+        disposeModel(loaded.scene)
+        loaded.maps?.dispose()
+      }
     }
-  }, [url, chapter.label])
+  }, [url, baked, chapter.label])
 
   const value = {
-    roomModel: scene ? { scene, isLoaded: true } : null,
+    roomModel: room ? { ...room, isLoaded: true } : null,
     error,
   }
 

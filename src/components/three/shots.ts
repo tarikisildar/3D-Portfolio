@@ -202,6 +202,84 @@ export function deriveShots(
 }
 
 /**
+ * Cameras named `look_<id>`: places to stand that belong to no page. Same
+ * conventions as the shots, so they are read the same way.
+ */
+export function extractLooks(root: THREE.Object3D): Record<string, Shot> {
+  root.updateWorldMatrix(true, true)
+  const looks: Record<string, Shot> = {}
+  root.traverse((object) => {
+    const camera = object as THREE.PerspectiveCamera
+    const id = /^look_(\w+)$/.exec((object.userData.name as string | undefined) ?? object.name)?.[1]
+    if (!id || !camera.isPerspectiveCamera) return
+    looks[id] = {
+      position: camera.getWorldPosition(new THREE.Vector3()),
+      quaternion: camera.getWorldQuaternion(new THREE.Quaternion()),
+      fov: camera.fov,
+    }
+  })
+  return looks
+}
+
+/** Space around the subject that something else covers, in CSS pixels. */
+export type Insets = { top: number; right: number; bottom: number; left: number }
+
+/**
+ * Move a shot so that all of `points` is in frame and fills it, keeping the
+ * direction it was authored to look in.
+ *
+ * An overview composed for a wide screen cuts the ends off a long flat on a
+ * phone, and one that works on both leaves it small on either. The direction
+ * is the composition; the distance and the centring follow from the frame,
+ * including the strip of it that sits behind the top bar.
+ */
+export function fitShot(
+  shot: Shot,
+  points: THREE.Vector3[],
+  fov: number,
+  size: { width: number; height: number },
+  insets: Insets
+): Shot {
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(shot.quaternion)
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(shot.quaternion)
+  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(shot.quaternion)
+
+  // Slopes of the four sides of the usable frame, measured from its axis.
+  const tan = Math.tan((fov * Math.PI) / 360)
+  const slopeY = (inset: number) => tan * (1 - (2 * inset) / size.height)
+  const slopeX = (inset: number) => (tan * (size.width - 2 * inset)) / size.height
+
+  // Along one screen axis, a camera at (across, depth) sees a point when it is
+  // on the inner side of both frame edges; that is two linear limits, and the
+  // tightest of each decide how far back the camera has to be.
+  const solve = (axis: THREE.Vector3, plus: number, minus: number) => {
+    let high = Infinity
+    let low = Infinity
+    for (const p of points) {
+      const across = p.dot(axis)
+      const depth = p.dot(forward)
+      high = Math.min(high, plus * depth - across)
+      low = Math.min(low, minus * depth + across)
+    }
+    return {
+      depth: (high + low) / (plus + minus),
+      at: (depth: number) => (plus * depth - high + (low - minus * depth)) / 2,
+    }
+  }
+  const h = solve(right, slopeX(insets.right), slopeX(insets.left))
+  const v = solve(up, slopeY(insets.top), slopeY(insets.bottom))
+  const depth = Math.min(h.depth, v.depth)
+
+  return {
+    ...shot,
+    position: new THREE.Vector3()
+      .addScaledVector(right, h.at(depth))
+      .addScaledVector(up, v.at(depth))
+      .addScaledVector(forward, depth),
+  }
+}
+
+/**
  * Precedence: cameras authored in the room, then the chapter's own table, then
  * auto-framing from the room's bounds, then a fixed wide view.
  *

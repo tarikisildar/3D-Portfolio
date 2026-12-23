@@ -5,6 +5,8 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { PerspectiveCamera } from '@react-three/drei'
 import * as THREE from 'three'
 import type { Shot } from './shots'
+import { rigState } from './rigState'
+import { onStageHeight } from './stageStatus'
 
 /** Seconds of travel, before the distance term. */
 const BASE_DURATION = 1.1
@@ -47,7 +49,7 @@ const AUTHORED_ASPECT = 16 / 9
  */
 const MAX_ADAPTED_FOV = 62
 
-function fovForAspect(authoredFov: number, aspect: number): number {
+export function fovForAspect(authoredFov: number, aspect: number): number {
   if (!aspect || !Number.isFinite(aspect)) return authoredFov
   const halfWidth = Math.tan((authoredFov * Math.PI) / 360) * AUTHORED_ASPECT
   const adapted = (Math.atan(halfWidth / aspect) * 360) / Math.PI
@@ -77,7 +79,21 @@ const DRIFT_FALLBACK_DISTANCE = 5
 /** How quickly the camera catches up with the scroll position, per second. */
 const DRIFT_DAMPING = 6
 
+/** How quickly the picture re-centres when the stage changes height. */
+const STAGE_DAMPING = 7
+/** Moves on foot take longer than flights: it is indoors. */
+const WALK_SECONDS_PER_UNIT = 0.3
+const MAX_WALK = 4.4
+/** World units of climb beyond which a move is between overview and inside. */
+const DIVE_HEIGHT = 3
+const DIVE_SECONDS = 2.6
+/** How far ahead the camera's attention is when standing in the room. */
+const DIVE_FOCUS = 3
+/** How quickly the view follows a drag, and comes back after it. */
+const LOOK_DAMPING = 5
+
 const WORLD_UP = new THREE.Vector3(0, 1, 0)
+const _facing = new THREE.Quaternion()
 
 /**
  * Arrival: each time a room is put in place, the camera starts high over it,
@@ -174,6 +190,11 @@ type CameraRigProps = {
    * a black, meaningless view on every load.
    */
   onPlaced?: (key: string) => void
+  /**
+   * Points to walk through between two places at eye level, or null to fly as
+   * usual. A room with a ceiling cannot be crossed over the top of its walls.
+   */
+  route?: (from: THREE.Vector3, to: THREE.Vector3) => THREE.Vector3[] | null
 }
 
 /**
@@ -200,12 +221,18 @@ export function CameraRig({
   intro,
   holdIntro = false,
   onPlaced,
+  route,
 }: CameraRigProps) {
   const cameraRef = useRef<THREE.PerspectiveCamera>(null)
   const invalidate = useThree((s) => s.invalidate)
   const scene = useThree((s) => s.scene)
   // Shots are adapted to the viewport's real shape; see fovForAspect.
-  const aspect = useThree((s) => s.size.width / s.size.height)
+  const canvasWidth = useThree((s) => s.size.width)
+  const canvasHeight = useThree((s) => s.size.height)
+  const aspect = canvasWidth / canvasHeight
+  /** Height the view is composed for; eases when a page shows more or less. */
+  const composed = useRef(0)
+  useEffect(() => onStageHeight(() => invalidate()), [invalidate])
 
   // Keep the latest callback in a ref so starting a move does not depend on the
   // parent memoising it.
@@ -220,6 +247,17 @@ export function CameraRig({
   const animating = useRef(false)
   /** World-space height the arc should peak at, or null for a straight move. */
   const apexY = useRef<number | null>(null)
+  /** The path of a move on foot, or null while flying. */
+  const walk = useRef<THREE.CatmullRomCurve3 | null>(null)
+  /**
+   * Between the overview and a place inside: what the camera keeps in view on
+   * the way, as `introLook` does for the arrival. Null for any other move.
+   */
+  const dive = useRef<{ from: THREE.Vector3; to: THREE.Vector3; down: boolean } | null>(null)
+  /** How much a move on foot turns to face its own direction, 0..1. */
+  const glance = useRef(0)
+  /** Where the visitor has turned their head to, by dragging. */
+  const turned = useRef({ yaw: 0, pitch: 0 })
   /** True while playing the arrival, which follows its own landing curve. */
   const landing = useRef(false)
   /** Key of the last room the arrival played for. */
@@ -249,6 +287,8 @@ export function CameraRig({
   const base = useRef({
     position: new THREE.Vector3(),
     quaternion: new THREE.Quaternion(),
+    /** As authored; adapted to the stage's shape when it is applied. */
+    fov: 45,
   })
   /** Scroll progress through the stage, 0..1: where it is and where it is headed. */
   const drift = useRef(0)
@@ -274,10 +314,7 @@ export function CameraRig({
       } else {
         // The stage is fixed and the content scrolls over it, so it is fully
         // covered after one stage height; drift across exactly that span.
-        const stage = parseFloat(
-          getComputedStyle(document.documentElement).getPropertyValue('--stage-h')
-        )
-        const stagePx = ((Number.isFinite(stage) ? stage : 60) / 100) * window.innerHeight
+        const stagePx = rigState.stage || window.innerHeight * 0.6
         driftTarget.current = THREE.MathUtils.clamp(window.scrollY / stagePx, 0, 1)
       }
       invalidate()
@@ -319,6 +356,7 @@ export function CameraRig({
     if (intro && intro.key !== introKey.current) {
       if (immediate || prefersReducedMotion()) {
         introKey.current = intro.key
+        rigState.arrival = 1
         // No descent: the camera goes straight to the shot below.
         placed.current?.(intro.key)
       } else {
@@ -328,9 +366,9 @@ export function CameraRig({
         base.current.quaternion.copy(start.quaternion)
         camera.position.copy(start.position)
         camera.quaternion.copy(start.quaternion)
-        camera.fov = fov
-        camera.updateProjectionMatrix()
+        base.current.fov = shot.fov
         to.current = shot
+        rigState.arrival = 0
         placed.current?.(intro.key)
 
         if (holdIntro) {
@@ -358,8 +396,9 @@ export function CameraRig({
         introLook.current.facing.copy(start.facing)
         from.current.position.copy(start.position)
         from.current.quaternion.copy(start.quaternion)
-        from.current.fov = fov
+        from.current.fov = shot.fov
         apexY.current = null
+        walk.current = null
         landing.current = true
         duration.current = INTRO_DURATION
         elapsed.current = 0
@@ -370,17 +409,18 @@ export function CameraRig({
       }
     }
 
-    const isFirstPlacement = immediate || to.current === null
+    const isFirstPlacement = immediate || to.current === null || prefersReducedMotion()
 
     if (isFirstPlacement) {
       base.current.position.copy(shot.position)
       base.current.quaternion.copy(shot.quaternion)
       camera.position.copy(shot.position)
       camera.quaternion.copy(shot.quaternion)
-      camera.fov = fovForAspect(shot.fov, aspect)
-      camera.updateProjectionMatrix()
+      base.current.fov = shot.fov
       to.current = shot
+      if (animating.current) notify.current?.(false)
       animating.current = false
+      landing.current = false
       invalidate()
       return
     }
@@ -389,7 +429,7 @@ export function CameraRig({
     // mid-flight continues smoothly instead of snapping.
     from.current.position.copy(base.current.position)
     from.current.quaternion.copy(base.current.quaternion)
-    from.current.fov = camera.fov
+    from.current.fov = base.current.fov
     landing.current = false
 
     const distance = from.current.position.distanceTo(shot.position)
@@ -414,12 +454,38 @@ export function CameraRig({
       BASE_DURATION + distance * SECONDS_PER_UNIT,
       MAX_DURATION
     )
+    dive.current = null
+    const steps = distance > 0.01 ? route?.(from.current.position, shot.position) : null
+    walk.current = steps
+      ? new THREE.CatmullRomCurve3([from.current.position.clone(), ...steps, shot.position.clone()], false, 'centripetal')
+      : null
+    if (walk.current) {
+      duration.current = THREE.MathUtils.clamp(walk.current.getLength() * WALK_SECONDS_PER_UNIT + 0.9, 1.4, MAX_WALK)
+      // Around a corner you look where you are going; across a room you do not.
+      glance.current = steps && steps.length > 1 ? 1 : 0
+    } else if (route && Math.abs(from.current.position.y - shot.position.y) > DIVE_HEIGHT) {
+      const high = from.current.position.y > shot.position.y
+      // From above, what is in view is where the line of sight meets the
+      // height of the other end; inside, something a few steps ahead.
+      const focus = (position: THREE.Vector3, quaternion: THREE.Quaternion, above: boolean) => {
+        const sight = new THREE.Vector3(0, 0, -1).applyQuaternion(quaternion)
+        const drop = Math.abs(from.current.position.y - shot.position.y)
+        const reach = above && sight.y < -0.2 ? drop / -sight.y : DIVE_FOCUS
+        return sight.multiplyScalar(reach).add(position)
+      }
+      dive.current = {
+        from: focus(from.current.position, from.current.quaternion, high),
+        to: focus(shot.position, shot.quaternion, !high),
+        down: high,
+      }
+      duration.current = DIVE_SECONDS
+    }
     elapsed.current = 0
     to.current = shot
     animating.current = true
     notify.current?.(true)
     invalidate()
-  }, [shot, immediate, invalidate, aspect, intro, holdIntro])
+  }, [shot, immediate, invalidate, aspect, intro, holdIntro, route])
 
   // Make sure the render loop is not left pinned open if we unmount mid-move.
   useEffect(() => () => notify.current?.(false), [])
@@ -436,6 +502,7 @@ export function CameraRig({
       elapsed.current += step
       const raw = Math.min(elapsed.current / duration.current, 1)
       const t = ease(raw)
+      rigState.arrival = landing.current ? t : 1
 
       if (landing.current) {
         // Travel across while still high, then come straight down into the
@@ -446,6 +513,25 @@ export function CameraRig({
           p1.x,
           p1.y + (p0.y - p1.y) * 0.6,
           p1.z
+        )
+        const inv = 1 - t
+        pose.position
+          .copy(p0)
+          .multiplyScalar(inv * inv)
+          .addScaledVector(control, 2 * inv * t)
+          .addScaledVector(p1, t * t)
+      } else if (walk.current) {
+        walk.current.getPointAt(t, pose.position)
+      } else if (dive.current) {
+        // Over the walls first and then down, or up first and then away.
+        const p0 = from.current.position
+        const p1 = target.position
+        const { down } = dive.current
+        const inside = down ? p1 : p0
+        const control = scratchMid.current.set(
+          inside.x,
+          inside.y + Math.abs(p0.y - p1.y) * 0.6,
+          inside.z
         )
         const inv = 1 - t
         pose.position
@@ -488,23 +574,61 @@ export function CameraRig({
         // roll or off-centre framing in the shot is landed exactly.
         const settle = THREE.MathUtils.smoothstep(raw, 0.7, 1)
         pose.quaternion.slerp(target.quaternion, settle)
+      } else if (dive.current) {
+        const focus = scratchMid.current.lerpVectors(dive.current.from, dive.current.to, t)
+        pose.quaternion.setFromRotationMatrix(
+          scratchLook.current.lookAt(pose.position, focus, WORLD_UP)
+        )
+        // An interrupted move may start with the head tilted: ease out of that.
+        const { quaternion } = from.current
+        pose.quaternion.slerp(quaternion, 1 - THREE.MathUtils.smoothstep(raw, 0, 0.3))
+        pose.quaternion.slerp(target.quaternion, THREE.MathUtils.smoothstep(raw, 0.7, 1))
       } else {
         pose.quaternion.slerpQuaternions(from.current.quaternion, target.quaternion, t)
+        if (walk.current && glance.current > 0) {
+          const ahead = walk.current.getPointAt(Math.min(1, t + 0.12), scratchMid.current)
+          const behind = walk.current.getPointAt(Math.max(0, Math.min(1, t + 0.12) - 0.12), scratchPos.current)
+          const heading = _facing.setFromRotationMatrix(
+            scratchLook.current.lookAt(behind, ahead, WORLD_UP)
+          )
+          const amount =
+            THREE.MathUtils.smootherstep(t, 0, 0.35) * (1 - THREE.MathUtils.smootherstep(t, 0.5, 0.95))
+          pose.quaternion.slerp(heading, amount * glance.current)
+        }
       }
-      const targetFov = fovForAspect(target.fov, aspect)
-      camera.fov = from.current.fov + (targetFov - from.current.fov) * t
-      camera.updateProjectionMatrix()
+      pose.fov = from.current.fov + (target.fov - from.current.fov) * t
 
       if (raw >= 1) {
         // Land exactly on the shot rather than wherever easing left us.
         pose.position.copy(target.position)
         pose.quaternion.copy(target.quaternion)
-        camera.fov = fovForAspect(target.fov, aspect)
-        camera.updateProjectionMatrix()
+        pose.fov = target.fov
         animating.current = false
         landing.current = false
         notify.current?.(false)
       }
+    }
+
+    // Compose for the part of the canvas the page leaves in view: a camera with
+    // that shape, whose picture simply carries on below it. The canvas itself
+    // never changes size, so nothing is reallocated or stretched on the way.
+    const visible = Math.min(rigState.stage || canvasHeight, canvasHeight)
+    if (composed.current === 0 || prefersReducedMotion()) composed.current = visible
+    composed.current = THREE.MathUtils.damp(composed.current, visible, STAGE_DAMPING, step)
+    if (Math.abs(composed.current - visible) < 0.5) composed.current = visible
+    else invalidate()
+    const fov = fovForAspect(pose.fov, canvasWidth / composed.current)
+    const { view } = camera
+    if (
+      camera.fov !== fov ||
+      !view ||
+      view.fullHeight !== composed.current ||
+      view.fullWidth !== canvasWidth ||
+      view.height !== canvasHeight
+    ) {
+      camera.fov = fov
+      // Sets the aspect ratio and updates the projection as well.
+      camera.setViewOffset(canvasWidth, composed.current, 0, 0, canvasWidth, canvasHeight)
     }
 
     // Ease the drift towards the scroll position. Keep asking for frames
@@ -532,9 +656,24 @@ export function CameraRig({
       .applyQuaternion(yaw)
       .add(pivot)
     camera.quaternion.copy(yaw).multiply(pose.quaternion)
+
+    // The head turns on the spot: yaw about the vertical, then pitch.
+    const head = turned.current
+    head.yaw = THREE.MathUtils.damp(head.yaw, rigState.look.yaw, LOOK_DAMPING, step)
+    head.pitch = THREE.MathUtils.damp(head.pitch, rigState.look.pitch, LOOK_DAMPING, step)
+    if (Math.abs(head.yaw - rigState.look.yaw) + Math.abs(head.pitch - rigState.look.pitch) < 1e-4) {
+      head.yaw = rigState.look.yaw
+      head.pitch = rigState.look.pitch
+    } else {
+      invalidate()
+    }
+    if (head.yaw !== 0 || head.pitch !== 0) {
+      camera.quaternion.premultiply(yaw.setFromAxisAngle(WORLD_UP, head.yaw))
+      camera.quaternion.multiply(_facing.setFromAxisAngle(scratchUp.current.set(1, 0, 0), head.pitch))
+    }
   })
 
   return (
-    <PerspectiveCamera ref={cameraRef} makeDefault fov={45} near={0.1} far={100} />
+    <PerspectiveCamera ref={cameraRef} makeDefault manual fov={45} near={0.1} far={100} />
   )
 }
