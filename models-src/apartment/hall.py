@@ -327,11 +327,11 @@ def niche():
                 return (p.x, p.y + (u - 0.5) * 0.030, p.z)
             grid("Bag strap", strap, 1, 10, "#ddd3bf", F_(), thickness=0.002)
         # The coats, from the short wall to the front door
-        coat(2.050, 1.745, 0.74, 0.27, "#17181b", 0.075, seed=1, sleeves=False)
-        coat(2.265, 1.755, 0.90, 0.38, "#1c1d21", 0.090, seed=2, turn=-4)
+        coat(2.050, 1.745, 0.74, 0.27, "#3a3c42", 0.075, seed=1, sleeves=False)
+        coat(2.265, 1.755, 0.90, 0.38, "#474a55", 0.090, seed=2, turn=-4)
         coat(2.515, 1.745, 0.62, 0.22, "#b3913a", 0.060, x=-0.510, seed=3, sleeves=False)
-        coat(2.700, 1.750, 0.72, 0.36, "#202126", 0.085, seed=4, turn=5)
-        coat(2.960, 1.745, 0.98, 0.29, "#141517", 0.080, seed=6, sleeves=False)
+        coat(2.700, 1.750, 0.72, 0.36, "#414349", 0.085, seed=4, turn=5)
+        coat(2.960, 1.745, 0.98, 0.29, "#36383d", 0.080, seed=6, sleeves=False)
         coat(2.545, 1.295, 0.58, 0.25, "#93806a", 0.070, x=-0.435, seed=7, sleeves=False, quilt=True, material=mat("matte"))
         coat(2.830, 1.275, 0.60, 0.24, "#857460", 0.070, x=-0.425, seed=8, sleeves=False, quilt=True, material=mat("matte"))
         # Lighter shirt hem peeking out under the first coats

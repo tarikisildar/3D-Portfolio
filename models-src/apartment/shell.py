@@ -237,7 +237,8 @@ def build(tex):
     wall("Wall radiator", "x", 0.92, -0.63, 0.82, 0.12, [(-0.60, 0.12, 0, 2.05)])
     # Corridor behind the glazed door: only ever seen through it.
     wall("Wall bedroom", "y", 0.82, -1.31, 0.92, 0.12, [(-0.44, 0.38, 0, 2.05)])
-    wall("Wall bath", "x", -1.38, -1.30, 0.88, 0.14, [(-0.34, 0.43, 0, 2.05)])
+    # Starts at the back of the sofa wall: two faces in one plane bake black.
+    wall("Wall bath", "x", -1.38, -1.16, 0.88, 0.14, [(-0.34, 0.43, 0, 2.05)])
     # Pipe box in the kitchen corner, beside the sink.
     box2("Wall pipe box", (0.88, 2.60, 0), (1.10, N, H), WALL, "wall", r=0, tag="cut", density=0.9)
     FOOTPRINTS.append((0.88, 2.60, 1.10, N))
