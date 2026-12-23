@@ -34,7 +34,7 @@ def wall(name, axis, at, a, b, t, holes=(), outer=0):
             p, q = (u0, lo, z0), (u1, hi, z1)
         else:
             p, q = (lo, u0, z0), (hi, u1, z1)
-        box2(f"{name} {tag}", p, q, WALL, "matte", r=0, tag="cut", density=0.9)
+        box2(f"{name} {tag}", p, q, WALL, "wall", r=0, tag="cut", density=0.9)
         if z0 == 0 and tag == "pier":
             FOOTPRINTS.append((p[0], p[1], q[0], q[1]))
 
@@ -106,10 +106,10 @@ def radiator(c, w, h, axis="y", d=0.10):
         def fn(u, v):
             s = u * n * 2 * math.pi
             return (d + 0.010 * max(-0.4, math.cos(s)), (u - 0.5) * w, v * h)
-        grid("Radiator front", fn, n * 6, 1, "#ece7d8", "satin")
+        grid("Radiator front", fn, n * 6, 1, "#ece7d8", "satin", face=(1, 0, 0))
         box("Radiator body", (d / 2, 0, h / 2), (d - 0.012, w, h - 0.004), "#e4dfd0", "satin", r=0.01)
-        for i in range(int(w / 0.03)):
-            box("Radiator grille", (d / 2, -w / 2 + 0.02 + i * 0.03, h + 0.001), (d * 0.8, 0.008, 0.006), "#a9a497", "satin", r=0)
+        for i in range(int(w / 0.05)):
+            box("Radiator grille", (d / 2, -w / 2 + 0.03 + i * 0.05, h - 0.001), (d * 0.8, 0.022, 0.003), "#8f8a7e", "satin", r=0, density=0.4)
         cyl("Radiator valve", (d * 0.6, w / 2 + 0.05, h - 0.08), 0.021, 0.07, "#e9e6df", "satin", rot=(90, 0, 0))
         tube("Radiator pipe", [(d * 0.5, w / 2 + 0.03, 0.0), (d * 0.5, w / 2 + 0.03, 0.12)], 0.009, "#ddd8cb")
 
@@ -132,7 +132,7 @@ def curtain(name, y0, y1, z0, z1, x, folds, tied=None, amp=0.028, lean=0.0):
         y = y0 + (y1 - y0) * yc + 0.012 * math.sin(s * 0.5 + v * 5 + ph[2]) * (1 - v)
         return (x + dx + lean * (1 - v), y, z)
     ob = grid(name, fn, folds * 8, 14, "#f0ebe0", tex_material("fabric", TEX + "fabric.png", 0.95),
-              tag="cut", density=0.8)
+              tag="cut", density=0.8, face=(1, 0, 0))
     box_uv(ob, 2.2)
     return ob
 
@@ -180,7 +180,7 @@ def door_leaf(hinge, w, rz, glazed=False, h=2.03):
                 box("Door leaf", c, s, "#f1eee7", "satin", r=0.004)
             def fn(u, v):
                 return (m + (w - 2 * m) * u, 0.006 * math.sin(u * 60), lo + (h - lo - up) * v)
-            grid("Frosted pane", fn, 40, 1, "#dfe6e4", "gloss")
+            grid("Frosted pane", fn, 40, 1, "#dfe6e4", "gloss", thickness=0.012)
         for s in (-1, 1):
             tube("Door handle", [(w - 0.06, s * t / 2, 1.03), (w - 0.06, s * (t / 2 + 0.05), 1.03),
                                  (w - 0.17, s * (t / 2 + 0.05), 1.03)], 0.008, "#b7b5af", "metal")
@@ -197,13 +197,13 @@ def light_switch(c, normal):
 def spots(c, tag, n=3):
     """Ceiling light with swivelling cans."""
     x, y = c
-    cyl("Spot plate", (x, y, H - 0.012), 0.075, 0.024, "#b9b7b1", "metal")
+    cyl("Spot plate", (x, y, H - 0.012), 0.075, 0.024, "#b9b7b1", "metal", tag="cut")
     for i in range(n):
         a = 2 * math.pi * i / n + 0.4
         dx, dy = math.cos(a), math.sin(a)
-        tube("Spot stem", [(x, y, H - 0.03), (x + dx * 0.08, y + dy * 0.08, H - 0.07)], 0.007, "#b9b7b1", "metal")
+        tube("Spot stem", [(x, y, H - 0.03), (x + dx * 0.08, y + dy * 0.08, H - 0.07)], 0.007, "#b9b7b1", "metal", tag="cut")
         cyl("Spot can", (x + dx * 0.11, y + dy * 0.11, H - 0.105), 0.033, 0.085, "#c9c7c1", "satin",
-            rot=(dy * 24, -dx * 24, 0), n=14)
+            rot=(dy * 24, -dx * 24, 0), n=14, tag="cut")
         cyl(tag, (x + dx * 0.125, y + dy * 0.125, H - 0.151), 0.026, 0.006, "#fff3dc", "satin",
             rot=(dy * 24, -dx * 24, 0), n=14, bev=0, tag=tag)
 
@@ -239,14 +239,14 @@ def build(tex):
     wall("Wall bedroom", "y", 0.82, -1.31, 0.92, 0.12, [(-0.44, 0.38, 0, 2.05)])
     wall("Wall bath", "x", -1.38, -1.30, 0.88, 0.14, [(-0.34, 0.43, 0, 2.05)])
     # The boxed-in storage, solid.
-    box2("Storage", (-1.30, -0.44, 0), (-0.63, 0.86, H), WALL, "matte", r=0, tag="cut", density=0.9)
+    box2("Storage", (-1.30, -0.44, 0), (-0.63, 0.86, H), WALL, "wall", r=0, tag="cut", density=0.9)
     FOOTPRINTS.append((-1.30, -0.44, -0.63, 0.86))
 
     # Ceiling: one sheet facing down, so the overview sees straight through it.
     bm = bmesh.new()
     v = [bm.verts.new(p) for p in ((W, S, H), (W, N, H), (E_, N, H), (E_, S, H))]
     bm.faces.new(v)
-    finish(bm, "Ceiling", "matte", "#f1efe9", tag="ceiling", density=0.6)
+    finish(bm, "Ceiling", "wall", "#f1efe9", tag="ceiling", density=0.6)
 
     for a, b, s in (((W, N), (-0.77, N), "-y"), ((W, S), (-1.30, S), "+y"), ((-1.30, S), (-1.30, 0.86), "-x"),
                     ((-0.77, 1.80), (-0.77, N), "-x"), ((W, S), (W, -0.24), "+x"), ((W, 1.69), (W, N), "+x"),
@@ -297,5 +297,5 @@ def build(tex):
     light_switch((-0.62, 1.95, 1.08), "+x")
 
     spots((-2.35, 1.35), "bulb_spots"); spots((0.10, 1.75), "bulb_hall")
-    cyl("Smoke alarm", (-3.3, -0.6, H - 0.016), 0.05, 0.032, "#f4f2ec", "satin")
+    cyl("Smoke alarm", (-3.3, -0.6, H - 0.016), 0.05, 0.032, "#f4f2ec", "satin", tag="cut")
     return FOOTPRINTS

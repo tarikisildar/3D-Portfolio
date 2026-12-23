@@ -67,7 +67,7 @@ def book_row(c, length, h, d, palette, axis="x", lean_last=True):
 
 def standing_desk():
     with place((-1.53, 2.76, 0)):
-        wood(box("Desk top", (0, 0, 0.735), (1.5, 0.72, 0.028), "#a9713a", W_(), r=0.004, density=3), 0.9, True)
+        wood(box("Desk top", (0, 0, 0.735), (1.5, 0.72, 0.028), "#94673c", W_(), r=0.004, density=3), 0.9, True)
         box("Desk edge", (0, -0.361, 0.735), (1.5, 0.003, 0.026), "#2b2019", "satin", r=0)
         for sx in (-0.52, 0.52):
             box("Desk foot", (sx, 0, 0.022), (0.07, 0.62, 0.035), BLACK, "satin", r=0.01)
@@ -94,7 +94,7 @@ def standing_desk():
             box("Laptop keys", (0, 0.03, 0.0155), (0.28, 0.105, 0.0015), "#232327", "matte", r=0)
             for i in range(5):
                 for j in range(13):
-                    box("Key", (-0.129 + j * 0.0215, 0.072 - i * 0.021, 0.0168), (0.0175, 0.017, 0.0016), "#313137", "matte", r=0, density=0.4)
+                    box("Key", (-0.129 + j * 0.0215, 0.072 - i * 0.021, 0.0168), (0.0175, 0.017, 0.0016), "#313137", "matte", r=0, density=0.2)
             box("Trackpad", (0, -0.066, 0.0153), (0.12, 0.075, 0.001), "#7e8086", "satin", r=0)
             with place((0, 0.115, 0.014), rx=-14):
                 box("Laptop lid", (0, 0.004, 0.107), (0.33, 0.006, 0.215), "#8b8d93", "satin", r=0.004)
@@ -135,7 +135,7 @@ def boombox(c, rz=0):
 
 
 def office_chair():
-    with place((-1.28, 1.90, 0), rz=158):
+    with place((-1.20, 1.74, 0), rz=142):
         for i in range(5):
             a = 2 * math.pi * i / 5 + 0.3
             tube("Chair spoke", [(0, 0, 0.13), (0.16 * math.cos(a), 0.16 * math.sin(a), 0.105), (0.31 * math.cos(a), 0.31 * math.sin(a), 0.07)],
@@ -308,12 +308,13 @@ def dining_chair(c, rz):
                 cup = 0.03 * abs(x) ** 3 * (0.3 + t)
                 return (x * w, y, z + cup)
             t = (v - 0.5) / 0.5
-            w = 0.232 - 0.055 * t ** 2
-            y = -0.17 - 0.05 * math.sin(min(t * 1.6, 1) * math.pi / 2) - 0.045 * t
-            z = 0.452 + 0.40 * t ** 0.92
-            top = 0.05 * abs(x) ** 3 * t ** 3
-            return (x * w * (1 - 0.25 * max(0, t - 0.82) / 0.18 * abs(x)), y + 0.055 * abs(x) ** 2.2, z - top)
-        ob = grid("Chair shell", shell, 10, 16, "#222125", F_(), thickness=0.022)
+            # The back rises as one rounded capsule.
+            k = max(0.0, (t - 0.45) / 0.55)
+            w = (0.232 - 0.012 * t) * max(0.30, (1 - k ** 2.4) ** 0.5)
+            y = -0.17 - 0.05 * math.sin(min(t * 1.6, 1) * math.pi / 2) - 0.055 * t
+            z = 0.452 + 0.46 * t ** 0.95 - 0.02 * abs(x) ** 2 * k
+            return (x * w, y + 0.06 * abs(x) ** 2.2 * (1 - 0.5 * k), z)
+        ob = grid("Chair shell", shell, 10, 22, "#222125", F_(), thickness=0.022)
         box_uv(ob, 3)
         for sx in (-1, 1):
             tube("Chair leg", [(sx * 0.11, 0.10, 0.44), (sx * 0.20, 0.20, 0.0)], [0.012, 0.009], "#19191b", n=8)
@@ -432,7 +433,7 @@ def plush(c, fur, face, s, rz):
 def monkey():
     """Long-armed plush monkey, hung by one hand from the steel frame."""
     fur, face = "#6f3f22", "#d8a67c"
-    with place((-5.12, 2.66, 0.62), rz=-12, density=1.8):
+    with place((-5.12, 2.66, 0.62), rz=-12, ry=10, density=1.8, tag="object_monkey"):
         ball("Monkey body", (0, 0, 0.0), 0.066, fur, "matte", squash=(0.95, 0.8, 1.35))
         ball("Monkey head", (-0.05, -0.02, 0.105), 0.06, fur, "matte")
         ball("Monkey face", (-0.063, -0.062, 0.095), 0.037, face, "matte", squash=(1.05, 0.6, 0.95))
@@ -479,6 +480,7 @@ def medals():
             grid("Ribbon", lambda u, v: P[min(int(round(u * (len(P) - 1))), len(P) - 1)] + S_ * (o0 + (o1 - o0) * v),
                  len(P) - 1, 1, col, F_(), thickness=0.0012, density=2)
     z = 0.863
+    lathe("White jug", [(0, 0), (0.03, 0), (0.036, 0.02), (0.03, 0.07), (0.036, 0.10), (0.033, 0.10), (0.027, 0.07), (0, 0.02)], (-5.285, 2.86, 0.682), "#f1eee6", "gloss", n=20)
     disc((-5.36, 2.62, z), 0.036, "#a9a59a", (0, 0, 0), "Medal silver")
     ribbon(bezier((-5.36, 2.585, z + 0.002), (-5.34, 2.50, z + 0.07), (-5.33, 2.42, z + 0.05), (-5.37, 2.33, z + 0.002)), 0.032, ["#1f4fa8", "#2a62c4", "#1f4fa8"], (1, 0, 0))
     disc((-5.325, 2.47, z), 0.031, "#c9a552", (0, 0, 0), "Medal gold")
@@ -638,7 +640,7 @@ def director_chair(c, rz):
 
 
 def sofa():
-    c, c2 = "#a89d8c", "#b1a695"
+    c, c2 = "#b0a797", "#b9b0a1"
     F = F_()
     def sb(name, *a, **k):
         ob = softbox(name, *a, material=F, **k)
@@ -686,7 +688,7 @@ def sofa():
         fold = 0.012 * math.sin(u * 17 + v * 4) + 0.010 * math.sin(v * 21)
         z = 0.50 + 0.045 * math.sin(math.pi * u) ** 0.4 * math.sin(math.pi * v) ** 0.4 + fold
         return (x1 - 1.78 + 0.42 * u, -2.94 + 0.52 * v, z)
-    box_uv(grid("Navy throw", throw, 18, 18, "#20294a", F, density=2), 3)
+    box_uv(grid("Navy throw", throw, 18, 18, "#20294a", F, density=2, face=(0, 0, 1)), 3)
     box("Remote", (x1 - 0.72, -1.20, 0.484), (0.045, 0.17, 0.016), "#17181b", "satin", r=0.004, rot=(0, 0, 35))
     tray_table((-2.62, -1.62, 0))
     rug()
@@ -710,21 +712,31 @@ def rug():
     x0, x1, y0, y1 = -4.32, -2.30, -2.12, 0.62
     stops = [(0.0, "#2c5f6e"), (0.28, "#437a7c"), (0.52, "#7c9a62"), (0.75, "#a9b23c"), (1.0, "#b9bf33")]
     rng = random.Random(9)
-    waves = [(rng.uniform(1, 5), rng.uniform(1, 5), rng.uniform(0, 6.3)) for _ in range(9)]
+    cells = {}
+
+    def cloud(x, y):
+        """Smooth value noise, -1..1."""
+        i, j = math.floor(x), math.floor(y)
+        f, g = x - i, y - j
+        f, g = f * f * (3 - 2 * f), g * g * (3 - 2 * g)
+        c = [cells.setdefault((i + p, j + q), rng.uniform(-1, 1)) for q in (0, 1) for p in (0, 1)]
+        return (c[0] * (1 - f) + c[1] * f) * (1 - g) + (c[2] * (1 - f) + c[3] * f) * g
+
     def colfn(u, v):
-        n = sum(math.sin(a * u * 4 + c) * math.cos(b * v * 4 + c * 2) for a, b, c in waves) / 9
-        t = min(1, max(0, v + 0.16 * n))
+        x, y = u * 2, v * 2.7
+        n = 0.5 * cloud(x * 1.6, y * 1.6) + 0.5 * cloud(x * 5 + 40, y * 5) + 0.45 * cloud(x * 13 + 90, y * 13)
+        t = min(1, max(0, v + 0.13 * n))
         for (t0, a), (t1, b) in zip(stops, stops[1:]):
             if t <= t1:
                 k = (t - t0) / (t1 - t0)
                 p, q = srgb(a), srgb(b)
-                m = 1 + 0.22 * n
+                m = 1 + 0.26 * n
                 return tuple(min(1, (p[i] + (q[i] - p[i]) * k) * m) for i in range(3)) + (1,)
         return srgb(stops[-1][1])
     F = F_()
     with place(((x0 + x1) / 2, (y0 + y1) / 2, 0), rz=-3):
         w, l = x1 - x0, y1 - y0
-        ob = grid("Rug", lambda u, v: ((u - 0.5) * w, (v - 0.5) * l, 0.017 + 0.0018 * math.sin(u * 40) * math.sin(v * 47)), 34, 44, None, F, colfn=colfn, density=2.2)
+        ob = grid("Rug", lambda u, v: ((u - 0.5) * w, (v - 0.5) * l, 0.017 + 0.0018 * math.sin(u * 40) * math.sin(v * 47)), 60, 78, None, F, colfn=colfn, density=2.2, face=(0, 0, 1))
         box_uv(ob, 1.7)
         for a, b in (((-w / 2, -l / 2), (w / 2, -l / 2 + 0.012)), ((-w / 2, l / 2 - 0.012), (w / 2, l / 2)),
                      ((-w / 2, -l / 2), (-w / 2 + 0.012, l / 2)), ((w / 2 - 0.012, -l / 2), (w / 2, l / 2))):
@@ -793,4 +805,6 @@ def build(tex):
     A.update(json.load(open(tex + "atlas.json")))
     use_collection("room")
     standing_desk(); office_chair(); sage_lamp(); low_shelf(); dining(); tall_shelf(); advent_bags()
-    medals(); arc_lamp(); plants(); window_corner(); sofa(); tv_corner(); white_desk(); wall_things()
+    with place(tag="object_medals"):
+        medals()
+    arc_lamp(); plants(); window_corner(); sofa(); tv_corner(); white_desk(); wall_things()

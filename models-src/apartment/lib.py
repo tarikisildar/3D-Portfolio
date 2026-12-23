@@ -84,6 +84,7 @@ def tex_material(name, path, rough=0.6):
 
 def mat(kind):
     return {
+        "wall": lambda: flat_material("wall", 0.95),
         "matte": lambda: flat_material("matte", 0.92),
         "satin": lambda: flat_material("satin", 0.5),
         "gloss": lambda: flat_material("gloss", 0.16),
@@ -282,8 +283,12 @@ def bezier(p0, p1, p2, p3, n=14):
 
 
 def grid(name, fn, nu, nv, color="#ffffff", material="matte", colfn=None, uvfn=None,
-         thickness=0.0, smooth=True, **kw):
-    """Surface from fn(u, v) -> point, u and v in 0..1."""
+         thickness=0.0, smooth=True, face=None, **kw):
+    """Surface from fn(u, v) -> point, u and v in 0..1.
+
+    `face` is the local direction the front should point. It matters for thin
+    sheets: light is baked for the front side only.
+    """
     bm = bmesh.new()
     vs = [[bm.verts.new(fn(i / nu, j / nv)) for j in range(nv + 1)] for i in range(nu + 1)]
     uv = bm.loops.layers.uv.new("UVMap") if uvfn else None
@@ -296,8 +301,13 @@ def grid(name, fn, nu, nv, color="#ffffff", material="matte", colfn=None, uvfn=N
                     l[uv].uv = uvfn(a / nu, b / nv)
                 if cl:
                     l[cl] = colfn(a / nu, b / nv)
+    if face:
+        bm.normal_update()
+        if sum((f.normal.dot(Vector(face)) * f.calc_area() for f in bm.faces), 0.0) < 0:
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)
     if thickness:
         bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=thickness)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     return finish(bm, name, material, color, smooth=smooth, sharp=60, **kw)
 
 
@@ -401,6 +411,9 @@ def leaf(bm, layer, base, direction, length, width, droop, color, color2, seg=5,
     for a, b in zip(pts, pts[1:]):
         for k, c in ((0, color), (1, color2)):
             f = bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
+            f.normal_update()
+            if f.normal.z < 0:   # leaves are lit from above
+                f.normal_flip()
             f.smooth = True
             for l in f.loops:
                 l[layer] = c

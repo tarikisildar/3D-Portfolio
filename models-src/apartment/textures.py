@@ -66,9 +66,9 @@ def grain(h, w, fine=1.0):
 
 def floor():
     """Three-strip laminate: short staves in honey, tan and walnut."""
-    n, strips = 1024, 24
-    tones = np.array([[0.78, 0.62, 0.43], [0.70, 0.53, 0.35], [0.60, 0.43, 0.28],
-                      [0.49, 0.335, 0.215], [0.83, 0.69, 0.50], [0.66, 0.48, 0.31]])
+    n, strips = 1024, 18
+    tones = np.array([[0.80, 0.69, 0.54], [0.72, 0.60, 0.45], [0.61, 0.485, 0.36],
+                      [0.50, 0.385, 0.285], [0.85, 0.755, 0.61], [0.67, 0.55, 0.42]])
     img = np.zeros((n, n, 3))
     g = grain(n, n)
     g2 = fbm(n, n, 4, 28, 4)
@@ -76,18 +76,18 @@ def floor():
     last = -1
     for s in range(strips):
         a, b = edges[s], edges[s + 1]
-        cuts = np.sort((np.arange(4) + rng.uniform(-0.28, 0.28, 4)) / 4 + rng.random())
+        cuts = np.sort((np.arange(3) + rng.uniform(-0.28, 0.28, 3)) / 3 + rng.random())
         rows = (np.arange(n) / n)
-        which = np.searchsorted(cuts % 1.0 if False else np.sort(cuts % 1.0), rows) % 4
+        which = np.searchsorted(np.sort(cuts % 1.0), rows) % 3
         cols = []
-        for _ in range(4):
-            t = rng.choice([i for i in range(6) if i != last], p=None)
+        for _ in range(3):
+            t = rng.choice([i for i in range(6) if i != last])
             last = t
             cols.append(tones[t] * rng.uniform(0.94, 1.06))
         roll = rng.integers(0, n)
         gg, hh = np.roll(g, roll, 0)[:, a:b], np.roll(g2, roll, 0)[:, a:b]
         base = np.array(cols)[which][:, None, :]
-        m = 0.80 + 0.30 * gg + 0.16 * (hh - 0.5)
+        m = 0.76 + 0.38 * gg + 0.22 * (hh - 0.5)
         block = base * m[..., None]
         joint = np.abs(np.diff(which, prepend=which[-1])) > 0
         block[joint] *= 0.62

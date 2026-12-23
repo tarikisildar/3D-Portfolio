@@ -1,7 +1,7 @@
 """Builds the Nuremberg flat from scratch and renders previews.
 
   blender -b -P models-src/apartment/build.py -- [options]
-    --views home,desk        preview cameras to render (see VIEWS), or "all"
+    --views home,desk        preview cameras to render (see VIEWS), "all", or shot_<section>
     --light evening          day | dusk | evening, or a comma list of groups
     --out DIR                where previews go
     --only living,kitchen    build only these modules (shell is always built)
@@ -10,6 +10,7 @@
 """
 import argparse
 import importlib
+import math
 import os
 import sys
 import time
@@ -20,6 +21,8 @@ from mathutils import Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
+import cameras  # noqa: E402
+
 TEX = os.path.join(HERE, "textures", "")
 MODULES = ("living", "kitchen", "hall")
 
@@ -80,6 +83,25 @@ def glow():
             o.data.materials[0] = m
 
 
+def section(z):
+    """Slice the walls at height z like the site does, with dark tops."""
+    import bmesh
+    cap = bpy.data.materials.new("cap")
+    cap.use_nodes = True
+    cap.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.028, 0.035, 0.042, 1)
+    for o in [o for o in bpy.data.objects if o.type == "MESH" and o.get("tag") == "cut"]:
+        o.data.materials.append(cap)
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        r = bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=(0, 0, z), plane_no=(0, 0, 1), clear_outer=True)
+        edges = [g for g in r["geom_cut"] if isinstance(g, bmesh.types.BMEdge)]
+        if edges:
+            for f in bmesh.ops.contextual_create(bm, geom=edges)["faces"]:
+                f.material_index = len(o.data.materials) - 1
+        bm.to_mesh(o.data)
+        bm.free()
+
+
 def cycles(samples, size):
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
@@ -100,7 +122,7 @@ def cycles(samples, size):
     sc.view_settings.look = "AgX - Medium High Contrast"
 
 
-def render(views, out, exposure):
+def render(views, out, exposure, cut=None):
     sc = bpy.context.scene
     sc.view_settings.exposure = exposure
     cam = bpy.data.objects.new("preview", bpy.data.cameras.new("preview"))
@@ -108,7 +130,13 @@ def render(views, out, exposure):
     sc.camera = cam
     os.makedirs(out, exist_ok=True)
     for v in views:
-        pos, look, lens = VIEWS[v]
+        if v.startswith("shot_"):   # the cameras the site uses
+            pos, look, fov = cameras.SHOTS[v[5:]]
+            lens = 12 / math.tan(math.radians(fov) / 2)
+            cam.data.sensor_fit, cam.data.sensor_height = "VERTICAL", 24
+        else:
+            pos, look, lens = VIEWS[v]
+            cam.data.sensor_fit = "AUTO"
         cam.location = pos
         cam.rotation_euler = (Vector(look) - Vector(pos)).to_track_quat("-Z", "Y").to_euler()
         cam.data.lens, cam.data.clip_start = lens, 0.02
@@ -131,6 +159,7 @@ if __name__ == "__main__":
     a.add_argument("--size", default="960x640")
     a.add_argument("--samples", type=int, default=48)
     a.add_argument("--exposure", type=float, default=0.6)
+    a.add_argument("--cut", type=float, default=0, help="slice walls at this height")
     a.add_argument("--save", default="")
     o = a.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     build([x for x in o.only.split(",") if x] or None)
@@ -142,5 +171,7 @@ if __name__ == "__main__":
         lights.setup()
         lights.enable(MOODS.get(o.light) or tuple(o.light.split(",")))
         glow()
+        if o.cut:
+            section(o.cut)
         cycles(o.samples, [int(x) for x in o.size.split("x")])
         render(list(VIEWS) if o.views == "all" else o.views.split(","), o.out, o.exposure)

@@ -40,6 +40,8 @@ Node names the site relies on:
 | `static` | Merged geometry that is never cut |
 | `cut` | Walls, windows, doors and curtains: clipped by the section plane |
 | `cut_cap` | Top faces of the wall piers, authored at height 0. Move it to the cut height |
+| `private` | Floor outlines of bedroom and bathroom, which are only hatched, never shown |
+| `outside` | Exterior faces and the balcony railing, without baked light |
 | `ceiling` | Faces down only, so the overview sees through it |
 | `shade_<lamp>`, `bulb_<lamp>` | Glowing parts of a lamp |
 | `glow_<thing>` | Small always-on lights |

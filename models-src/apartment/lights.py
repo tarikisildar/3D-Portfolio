@@ -90,7 +90,7 @@ def setup():
             lo = bpy.data.objects.new(f"{name}{i}", ld)
             lo.location = p
             c.objects.link(lo)
-    for name, col, e, ang, d in (("day", (1.0, 0.90, 0.76), 5.0, 2.0, (0.80, 0.30, -0.62)),
+    for name, col, e, ang, d in (("day", (1.0, 0.88, 0.70), 9.0, 2.0, (0.80, 0.30, -0.62)),
                                  ("dusk", (1.0, 0.50, 0.22), 3.2, 3.0, (0.95, 0.22, -0.20))):
         c = bpy.data.collections.new("light_" + name)
         bpy.context.scene.collection.children.link(c)
@@ -101,7 +101,7 @@ def setup():
         c.objects.link(lo)
 
 
-SKY = {"day": ((0.62, 0.78, 1.0), 3.0), "dusk": ((0.62, 0.48, 0.72), 0.75), "night": ((0.16, 0.25, 0.52), 0.35)}
+SKY = {"day": ((0.74, 0.85, 1.0), 7.0), "dusk": ((0.70, 0.50, 0.66), 1.3), "night": ((0.16, 0.25, 0.52), 0.35)}
 
 
 def enable(groups):
