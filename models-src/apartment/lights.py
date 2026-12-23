@@ -11,7 +11,7 @@ from mathutils import Vector
 
 WARM = (1.0, 0.66, 0.36)
 SOFT = (1.0, 0.74, 0.47)
-CEIL = (1.0, 0.80, 0.58)
+CEIL = (1.0, 0.87, 0.70)
 
 # group: (bulb tag, colour, watts, radius)
 LAMPS = {

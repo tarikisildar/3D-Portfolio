@@ -233,11 +233,17 @@ def build(tex):
     wall("Wall sofa", "y", -1.23, S, -0.44, 0.14)
     wall("Wall desk side", "y", -0.70, 1.80, N, 0.14)
     wall("Wall kitchen", "y", 0.82, 0.92, N, 0.12, [(1.30, 2.12, 0, 2.05)])
-    wall("Wall kitchen back", "x", 1.01 - 0.07, 0.76, E_, 0.14)
+    wall("Wall kitchen back", "x", 1.01 - 0.07, 0.82, E_, 0.14)
     wall("Wall radiator", "x", 0.92, -0.63, 0.82, 0.12, [(-0.60, 0.12, 0, 2.05)])
     # Corridor behind the glazed door: only ever seen through it.
     wall("Wall bedroom", "y", 0.82, -1.31, 0.92, 0.12, [(-0.44, 0.38, 0, 2.05)])
     wall("Wall bath", "x", -1.38, -1.30, 0.88, 0.14, [(-0.34, 0.43, 0, 2.05)])
+    # Pipe box in the kitchen corner, beside the sink.
+    box2("Wall pipe box", (0.88, 2.60, 0), (1.10, N, H), WALL, "wall", r=0, tag="cut", density=0.9)
+    FOOTPRINTS.append((0.88, 2.60, 1.10, N))
+    # Short return wall that hides the coat niche from the living room.
+    box2("Wall niche", (-0.63, 1.80, 0), (-0.31, 1.92, H), WALL, "wall", r=0, tag="cut", density=0.9)
+    FOOTPRINTS.append((-0.63, 1.80, -0.31, 1.92))
     # The boxed-in storage, solid.
     box2("Storage", (-1.30, -0.44, 0), (-0.63, 0.86, H), WALL, "wall", r=0, tag="cut", density=0.9)
     FOOTPRINTS.append((-1.30, -0.44, -0.63, 0.86))
@@ -251,7 +257,8 @@ def build(tex):
     for a, b, s in (((W, N), (-0.77, N), "-y"), ((W, S), (-1.30, S), "+y"), ((-1.30, S), (-1.30, 0.86), "-x"),
                     ((-0.77, 1.80), (-0.77, N), "-x"), ((W, S), (W, -0.24), "+x"), ((W, 1.69), (W, N), "+x"),
                     ((-1.30, 0.86), (-0.63, 0.86), "+y"), ((0.18, 0.98), (0.76, 0.98), "+y"),
-                    ((0.76, 2.18), (0.76, N), "-x"), ((-0.63, 1.80), (-0.63, N), "+x")):
+                    ((0.76, 2.18), (0.76, N), "-x"), ((-0.63, 1.92), (-0.63, N), "+x"),
+                    ((-0.77, 1.80), (-0.296, 1.80), "-y"), ((-0.31, 1.80), (-0.31, 1.92), "+x"), ((-0.63, 1.92), (-0.296, 1.92), "+y")):
         skirting(a, b, s)
 
     # Windows and the French balcony
@@ -261,7 +268,7 @@ def build(tex):
     window("Kitchen door", 1.64, 2.51, 0.06, 2.12, x=E_, side=1)
     reveal_sill(1.88, 3.04, 0.86)
     reveal_sill(-1.69, -0.53, 0.86)
-    box2("Kitchen step", (E_ - 0.03, 1.60, 0), (E_ + 0.1, 2.55, 0.06), "#bfae92", "satin", r=0.008)
+    box2("Kitchen step", (E_ - 0.03, 1.60, 0), (E_ + 0.085, 2.55, 0.068), "#bfae92", "satin", r=0.008)
     # Balcony railing outside the French door
     for i in range(17):
         y = -0.22 + i * 0.1185
@@ -292,9 +299,18 @@ def build(tex):
     door_leaf((0.82, -0.44 + 0.02), 0.78, 90)              # bedroom, shut
     door_leaf((-0.32, -1.38), 0.74, 0)                     # bathroom, shut
     door_leaf((-0.32, N + 0.05), 0.84, 0)                  # way in
-    light_switch((0.155 + 0.05, 0.988, 1.08), "+y")
+    # Entrance frame: closes the gap around the leaf, and backs the shut doors
+    for u0, u1, z0, z1 in ((-0.402, -0.34, 0, 2.112), (0.53, 0.592, 0, 2.112), (-0.34, 0.53, 2.05, 2.112)):
+        box2("Architrave", (u0, N - 0.016, z0), (u1, N - 0.0005, z1), TRIM, "satin", r=0.005, tag="cut")
+    for u0, u1, z0, z1 in ((-0.341, -0.318, 0, 2.05), (0.518, 0.531, 0, 2.05), (-0.318, 0.518, 2.034, 2.051)):
+        box2("Lining", (u0, N, z0), (u1, N + 0.12, z1), TRIM, "satin", r=0, tag="cut")
+    box2("Threshold", (-0.318, N - 0.004, 0), (0.518, N + 0.10, 0.007), "#b9b6ae", "metal", r=0.002)
+    box2("Door back", (-0.33, N + 0.121, 0), (0.525, N + 0.135, 2.05), BLACK, "matte", r=0, tag="cut")
+    box2("Door back", (-0.34, -1.46, 0), (0.43, -1.445, 2.05), BLACK, "matte", r=0, tag="cut")
+    box2("Bathroom sill", (-0.34, -1.45, -0.02), (0.43, -1.31, 0.004), SKIRT, "satin", r=0)
+    light_switch((0.228, 0.988, 1.08), "+y")
     light_switch((-1.309, 0.62, 1.08), "-x")
-    light_switch((-0.62, 1.95, 1.08), "+x")
+    light_switch((0.752, 2.27, 1.08), "-x")
 
     spots((-2.35, 1.35), "bulb_spots"); spots((0.10, 1.75), "bulb_hall")
     cyl("Smoke alarm", (-3.3, -0.6, H - 0.016), 0.05, 0.032, "#f4f2ec", "satin", tag="cut")
