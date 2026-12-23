@@ -31,14 +31,14 @@ UNBAKED = ("bulb_", "glass", "mirror", "screen", "keep", "out")
 
 def bucket(o):
     tag = str(o.get("tag", ""))
+    if o.name.startswith("glass"):
+        return "glass"
     if not tag:
         # Tall kitchen and hall furniture is sliced with the walls. Left whole
         # it would show its dark, never-lit back in the overview.
         box = [o.matrix_world @ Vector(c) for c in o.bound_box]
         if min(p.x for p in box) > -0.64 and max(p.z for p in box) > 1.32:
             return "cut"
-    if o.name.startswith("glass"):
-        return "glass"
     if tag in ("cut", "ceiling", "mirror"):
         return tag
     if tag == "boombox":
