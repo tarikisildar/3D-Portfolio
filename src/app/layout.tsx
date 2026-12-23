@@ -1,10 +1,11 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Archivo } from "next/font/google";
 import "./globals.css";
 import SiteWrapper from "@/components/layout/SiteWrapper";
 import { Analytics } from '@vercel/analytics/react';
 import GoogleAnalytics from "@/components/GoogleAnalytics";
 import PageViewTracker from "@/components/PageViewTracker";
+import { SITE_DESCRIPTION, SITE_NAME } from "./metadata";
 
 /**
  * One family, doing two jobs through its width axis.
@@ -21,10 +22,14 @@ const archivo = Archivo({
   display: "swap",
 });
 
+// Each page adds its own title, description and picture; see metadata.ts.
 export const metadata: Metadata = {
-  title: "Tarik Isildar | Portfolio",
-  description: "Interactive portfolio showcasing Tarik Isildar's projects and skills",
+  title: { default: SITE_NAME, template: `%s | ${SITE_NAME}` },
+  description: SITE_DESCRIPTION,
 };
+
+// The plaster, so a phone's browser chrome continues the page.
+export const viewport: Viewport = { themeColor: "#ede4d6" };
 
 export default function RootLayout({
   children,

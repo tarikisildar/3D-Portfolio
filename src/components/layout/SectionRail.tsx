@@ -50,21 +50,23 @@ export function SectionRail() {
   return (
     <nav
       aria-label="Sections"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--rule-soft)]
+      className="site-rail fixed inset-x-0 bottom-0 z-40 border-t border-[var(--rule-soft)]
                  bg-[var(--veil-strong)] backdrop-blur-md"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <ul className="mx-auto flex max-w-5xl items-stretch">
         {items.map((item) => {
-          const active = pathname === item.href.split('?')[0]
+          // A project or a post is still in its section.
+          const base = item.href.split('?')[0]
+          const active = pathname === base || (base !== '/' && pathname.startsWith(`${base}/`))
           return (
             <li key={item.section} className="flex-1">
               <Link
                 href={item.href}
-                aria-current={active ? 'page' : undefined}
+                aria-current={pathname === base ? 'page' : active ? 'true' : undefined}
                 className="group relative flex h-[var(--rail-h)] items-center justify-center
-                           px-2 text-[0.9375rem] transition-colors
-                           focus:outline-none focus-visible:bg-[var(--plaster-lift)]"
+                           px-2 text-[0.9375rem] transition-colors -outline-offset-4
+                           hover:bg-[var(--plaster-lift)]"
                 style={{
                   fontVariationSettings: active
                     ? '"wdth" 104, "wght" 600'

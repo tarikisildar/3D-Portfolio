@@ -1,25 +1,27 @@
-import Link from 'next/link'
+import { PageHead } from '@/components/ui/PageHead'
+import { EraLink } from '@/components/ui/ProjectLink'
+import { pageMetadata } from '../metadata'
 import { getAllBlogPosts, formatPostDate } from '@/utils/mdUtils'
 
 // Refreshed from Drive (or the repo) at most every five minutes; see the
 // post page.
 export const revalidate = 300
 
+export const metadata = pageMetadata({
+  title: 'Blog',
+  description: 'A personal journal of experiences, thoughts and the occasional technical note.',
+  path: '/blog',
+})
+
 export default async function Blog() {
   const posts = await getAllBlogPosts()
 
   return (
     <>
-      <section className="border-b border-[var(--rule-soft)]">
-        <div className="mx-auto max-w-6xl px-6 pb-12 pt-10 sm:pb-16">
-          <h1 className="u-display text-[clamp(2.25rem,6vw,4rem)]">Blog</h1>
-          <p className="u-lede mt-4 text-[1.0625rem] text-[var(--ink-soft)]">
-            A personal journal of experiences, thoughts and the occasional
-            technical note. Posts are coming soon, or not very soon. I don&apos;t
-            really know.
-          </p>
-        </div>
-      </section>
+      <PageHead
+        title="Blog"
+        lede="A personal journal of experiences, thoughts and the occasional technical note. Posts are coming soon, or not very soon. I don't really know."
+      />
 
       {/* An index, not a stack of cards: date on the left like a logbook,
           the post on the right. */}
@@ -27,41 +29,26 @@ export default async function Blog() {
         <ol className="mx-auto max-w-6xl px-6 pb-20">
           {posts.map((post) => (
             <li key={post.slug} className="border-b border-[var(--rule-soft)]">
-              <Link
+              <EraLink
                 href={`/blog/${post.slug}`}
-                className="group grid gap-2 py-10 focus:outline-none sm:grid-cols-[10rem_1fr] sm:gap-8"
+                className="row-link grid gap-x-12 gap-y-3 py-8 sm:py-10 md:grid-cols-[17rem_minmax(0,1fr)]"
               >
-                <p className="u-figures text-[0.875rem] text-[var(--ink-soft)] sm:pt-2">
+                <p className="text-[0.9375rem] text-[var(--ink-soft)] md:pt-1.5">
+                  {post.draft && <span className="block text-[var(--live-ink)]">Draft</span>}
                   {/* A log is dated by its latest day: that is what is new. */}
-                  {formatPostDate(post.updated ?? post.date) ?? 'Undated'}
+                  <span className="u-figures block">{formatPostDate(post.updated ?? post.date) ?? 'Undated'}</span>
+                  {post.category && <span className="block">{post.category}</span>}
+                  <span className="block">
+                    {post.entryCount
+                      ? `Travel log, ${post.entryCount} ${post.entryCount === 1 ? 'day' : 'days'}`
+                      : post.readTime}
+                  </span>
                 </p>
                 <div>
-                  <p className="text-[0.75rem] uppercase tracking-[0.08em] text-[var(--ink-soft)]">
-                    {post.draft && <span className="text-[var(--live)]">Draft · </span>}
-                    {(post.entryCount
-                      ? [`Travel log · ${post.entryCount} ${post.entryCount === 1 ? 'day' : 'days'}`, post.category]
-                      : [post.category, post.readTime]
-                    )
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                  <h2
-                    className="mt-1 text-[clamp(1.375rem,2.6vw,1.75rem)] leading-tight transition-colors group-hover:text-[var(--live)] group-focus-visible:text-[var(--live)]"
-                    style={{ fontVariationSettings: '"wdth" 110, "wght" 620' }}
-                  >
-                    {post.title}
-                  </h2>
-                  <p className="u-lede mt-3 text-[1rem] text-[var(--ink-soft)]">{post.excerpt}</p>
-                  <p className="mt-4 text-[0.9375rem]">
-                    <span className="border-b border-[var(--live)] pb-px">
-                      {post.entryCount ? 'Read the log' : 'Read the post'}
-                    </span>
-                    <span aria-hidden className="ml-1 inline-block transition-transform group-hover:translate-x-1">
-                      &rarr;
-                    </span>
-                  </p>
+                  <h2 className="row-link__title u-name text-[clamp(1.5rem,3vw,2.125rem)]">{post.title}</h2>
+                  <p className="u-lede mt-3 text-[1.0625rem]">{post.excerpt}</p>
                 </div>
-              </Link>
+              </EraLink>
             </li>
           ))}
         </ol>

@@ -38,9 +38,15 @@ export default function SiteWrapper({ children }: SiteWrapperProps) {
           loaded is a function of which chapter is active. */}
       <ChapterProvider>
         <ModelProvider>
-          {/* The viewport. Fixed, full-bleed, and behind the content. */}
+          {/* The room and both bars come before the page in tab order. */}
+          <a href="#content" className="u-skip screen-only">
+            Skip to the page
+          </a>
+
+          {/* The viewport. Fixed, full-bleed, and behind the content.
+              `screen-only` is dropped when a page is printed. */}
           <div
-            className="fixed inset-x-0 top-0 z-0 overflow-hidden bg-[var(--plaster)]"
+            className="screen-only fixed inset-x-0 top-0 z-0 overflow-hidden bg-[var(--plaster)]"
             style={{ height: 'var(--stage-h)' }}
           >
             <Scene3D />
@@ -52,7 +58,7 @@ export default function SiteWrapper({ children }: SiteWrapperProps) {
               ends. The intro then sits on screen from the moment the page
               opens rather than waiting behind a scroll. */}
           <div
-            className="pointer-events-none relative z-10"
+            className="screen-only pointer-events-none relative z-10"
             aria-hidden
             style={{ height: 'var(--stage-h)' }}
           />
@@ -60,6 +66,7 @@ export default function SiteWrapper({ children }: SiteWrapperProps) {
           {/* Everything below scrolls up over the room. */}
           <main
             id="content"
+            tabIndex={-1}
             className="relative z-10 bg-[var(--plaster)]"
             style={{ paddingBottom: 'calc(var(--rail-h) + env(safe-area-inset-bottom))' }}
           >

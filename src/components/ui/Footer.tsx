@@ -4,13 +4,9 @@ import { useChapter } from '@/components/three/ChapterContext'
 import { professional } from '@/data/links'
 
 /**
- * A colophon, not a second navigation.
- *
- * The old footer repeated the sitemap the bottom rail already shows, under a
- * "Human." tagline and a "Built with ❤️" line, which is the part of a page
- * most likely to read as a template. What is left is what a footer is for:
- * whose this is, how to reach them, and credit for the models the rooms are
- * built from.
+ * The sheet's title block, where a drawing is signed: whose this is, where
+ * they are, how to reach them, and credit for the models the rooms are built
+ * from. Not a second navigation; the rail along the bottom is that.
  */
 
 const MODEL_CREDITS = [
@@ -30,47 +26,40 @@ export default function Footer() {
   const [from, to] = chapter.period
 
   return (
-    <footer className="border-t border-[var(--ink)]">
-      <div className="mx-auto max-w-6xl px-6 py-10">
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-baseline sm:justify-between">
-          <p className="text-[0.9375rem]">
-            <span style={{ fontVariationSettings: '"wdth" 112, "wght" 650' }}>Tarik Isildar</span>
-            <span className="text-[var(--ink-soft)]">
-              {' '}&middot; {chapter.city}, <span className="u-figures">{from}&ndash;{to ?? 'now'}</span>
-            </span>
+    <footer className="screen-only mx-auto max-w-6xl px-6 pb-12 pt-6">
+      <div className="quiet-links grid border border-[var(--ink)] bg-[var(--plaster-lift)] text-[0.9375rem] md:grid-cols-[17rem_minmax(0,1fr)_minmax(0,1.4fr)]">
+        <div className="flex flex-col justify-between gap-6 px-4 py-3.5 max-md:border-b md:border-r border-[var(--rule-soft)]">
+          <p className="u-name text-[1.375rem]">Tarik Isildar</p>
+          <p className="text-[0.875rem] text-[var(--ink-soft)]">
+            {chapter.city}, <span className="u-figures">{from}&ndash;{to ?? 'now'}</span>
           </p>
-
-          <ul className="flex flex-wrap gap-x-6 gap-y-2 text-[0.9375rem]">
-            {professional.map((link) => (
-              <li key={link.href}>
-                <a
-                  href={link.href}
-                  {...(link.href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-                  className="border-b border-transparent pb-px transition-colors hover:border-[var(--live)] hover:text-[var(--live)]"
-                >
-                  {link.label}
-                </a>
-              </li>
-            ))}
-          </ul>
         </div>
 
-        <div className="mt-8 flex flex-col gap-3 text-[0.8125rem] text-[var(--ink-soft)] sm:flex-row sm:items-start sm:justify-between">
-          <p>&copy; {new Date().getFullYear()} Tarik Isildar. Rooms modelled in Blender, rendered with Three.js.</p>
+        <ul className="px-4 py-2 max-md:border-b md:border-r border-[var(--rule-soft)]">
+          {professional.map((link) => (
+            <li key={link.href}>
+              <a
+                href={link.href}
+                {...(link.href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                className="u-link inline-block py-1.5"
+              >
+                {link.label}
+              </a>
+            </li>
+          ))}
+        </ul>
 
-          <details className="group sm:max-w-md sm:text-right">
-            <summary className="cursor-pointer list-none transition-colors hover:text-[var(--ink)] [&::-webkit-details-marker]:hidden">
-              3D model credits
-              <span aria-hidden className="ml-1 inline-block transition-transform group-open:rotate-90">
-                &rsaquo;
-              </span>
-            </summary>
-            <ul className="mt-3 space-y-1 text-left">
+        <div className="px-4 py-3.5 text-[0.875rem] text-[var(--ink-soft)]">
+          <p>Rooms modelled in Blender, rendered with Three.js.</p>
+          <details className="mt-1">
+            <summary className="w-fit cursor-pointer py-1.5 hover:text-[var(--ink)]">3D model credits</summary>
+            <ul className="mb-2 mt-1 space-y-1">
               {MODEL_CREDITS.map((credit) => (
                 <li key={credit}>{credit}</li>
               ))}
             </ul>
           </details>
+          <p className="mt-1">&copy; {new Date().getFullYear()} Tarik Isildar</p>
         </div>
       </div>
     </footer>
