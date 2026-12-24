@@ -2,7 +2,7 @@
 
 /* Tailwind v4 loads plugins from CSS. The `plugins: [typography]` entry in the
    old tailwind.config.js was silently ignored, so every `prose` class in the
-   blog and in ProjectCard rendered unstyled. */
+   blog rendered unstyled. */
 @plugin "@tailwindcss/typography";
 
 /* Neutralise the `dark:` variant.
@@ -33,8 +33,13 @@
   --rule: #a8a890;
   --rule-soft: #c6c3b0;
   --ink: #2e3338;
-  --ink-soft: #6b7076;
+  /* 5.4:1 on plaster. It was #6b7076, which is 3.96:1 and fails AA for the
+     captions, dates and labels it is used for. */
+  --ink-soft: #565b61;
   --live: #e4462a;
+  /* The same red for *text*: --live is 3.2:1 on plaster, enough for a line or
+     a dot but not for words. Marks use --live, letters use --live-ink. */
+  --live-ink: #b4311a;
 
   --background: var(--plaster);
   --foreground: var(--ink);
@@ -54,7 +59,8 @@
      you whose room it is beats a room alone. Phones get less still, because
      the rooms are wide and low and a tall frame is mostly empty background
      above the half-height walls. */
-  --stage-h: 52svh;
+  --stage-max: 52svh;
+  --stage-h: var(--stage-max);
 
   /* `primary` is kept as an alias so the ~57 existing bg-primary/text-primary
      usages keep resolving while pages are migrated. It points at ink, not at
@@ -77,6 +83,7 @@
   --color-ink: var(--ink);
   --color-ink-soft: var(--ink-soft);
   --color-live: var(--live);
+  --color-live-ink: var(--live-ink);
   --color-primary: var(--primary);
   --color-primary-dark: var(--primary-dark);
   --color-secondary: var(--secondary);
@@ -129,6 +136,24 @@
   animation: hotspot-in 320ms ease-out both;
 }
 
+/* Hanging below its object instead. */
+.hotspot[data-below] {
+  flex-direction: column-reverse;
+  transform: translateY(calc(50% - 5.5px));
+}
+
+/* No room for the tag without covering another: the ring stays, and brings it
+   back for the pointer or the keyboard. */
+.hotspot[data-bare] {
+  pointer-events: none;
+}
+.hotspot[data-bare] .hotspot__ring {
+  pointer-events: auto;
+}
+.hotspot[data-bare]:not(:hover, :focus-visible) :is(.hotspot__label, .hotspot__stem) {
+  opacity: 0;
+}
+
 /* Markers are unmounted while the camera moves, so each arrival fades them
    back in rather than popping them. */
 @keyframes hotspot-in {
@@ -156,7 +181,8 @@
 
 .hotspot__stem {
   width: 1px;
-  height: 12px;
+  /* Longer where the tag has to clear another one; see HotspotMarkers. */
+  height: calc(12px + var(--lift, 0px));
   background: var(--ink);
   opacity: 0.55;
 }
@@ -285,6 +311,13 @@
   border-width: 0;
   opacity: 0.45;
 }
+/* Each with a line of paper on its inside, for when the room behind is as dark
+   as the ink. On paper that line does not show. */
+.sheet__crop { filter: drop-shadow(var(--in-x) var(--in-y) 0 var(--plaster)); }
+.sheet__crop--tl { --in-x: 1px; --in-y: 1px; }
+.sheet__crop--tr { --in-x: -1px; --in-y: 1px; }
+.sheet__crop--bl { --in-x: 1px; --in-y: -1px; }
+.sheet__crop--br { --in-x: -1px; --in-y: -1px; }
 .sheet__crop--tl { top: var(--sheet-top); left: var(--sheet-inset); border-top-width: 1px; border-left-width: 1px; }
 .sheet__crop--tr { top: var(--sheet-top); right: var(--sheet-inset); border-top-width: 1px; border-right-width: 1px; }
 .sheet__crop--bl { bottom: var(--sheet-inset); left: var(--sheet-inset); border-bottom-width: 1px; border-left-width: 1px; }
@@ -303,6 +336,37 @@
 .sheet__needle {
   transform-origin: 20px 20px;
   transform: rotate(var(--sheet-heading, 0deg));
+}
+
+/* The buttons over the stage. On a phone the walk round the flat has its own
+   row along the foot, with the way out in it, so only the sound stays, above. */
+.stage-controls {
+  bottom: 1rem;
+}
+@media (max-width: 1023px) {
+  .stage-controls[data-low] {
+    bottom: 7.5rem;
+  }
+  .stage-controls[data-visiting] {
+    bottom: 4.5rem;
+  }
+  .stage-controls:is([data-low], [data-visiting]) > * + * {
+    display: none;
+  }
+}
+
+/* A link to another place, until the page has turned to it: the year and the
+   words in the HTML are not its own. As animations they come back by
+   themselves should the script that turns the page never arrive. */
+[data-stage]:has([data-era]) .site-topbar button[aria-current] > span + span,
+[data-stage]:has([data-era-page]) #content > :not(footer) {
+  animation: not-yet 10s step-end;
+}
+@keyframes not-yet {
+  from,
+  to {
+    visibility: hidden;
+  }
 }
 
 /* Title block: a strip of ruled cells, label over value, the way every
@@ -359,8 +423,12 @@
     bottom: auto;
     top: calc(var(--sheet-top) + 10px);
   }
-  .sheet__cell--wide {
+  .sheet__cell--wide,
+  .sheet__block[data-visiting] .sheet__cell--place {
     display: none;
+  }
+  .sheet__block[data-visiting] .sheet__cell--view {
+    display: block;
   }
   .sheet__north svg {
     width: 32px;
@@ -493,7 +561,23 @@
   transition: color 150ms ease;
 }
 .u-prose :where(a):hover {
-  color: var(--live);
+  color: var(--live-ink);
+}
+
+/* The plugin spaces a nested list as if it were a new section, which pulled a
+   list of cafes and their notes apart until neither read as belonging to the
+   other. Notes sit close under the thing they are about. */
+.u-prose :where(li) {
+  margin-block: 0.35em;
+}
+.u-prose :where(li > p) {
+  margin-block: 0.35em;
+}
+.u-prose :where(li > ul, li > ol) {
+  margin-block: 0.25em 0.9em;
+}
+.u-prose :where(ol > li)::marker {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Pictures in posts: full column width, caption (the alt text) underneath. */
@@ -508,8 +592,15 @@
      tall; cap it and let it be narrower instead. */
   max-height: 75vh;
   height: auto;
-  margin: 0 auto;
+  /* On the text's left edge, where its caption starts. */
+  margin: 0;
   background: var(--plaster-deep);
+}
+/* The size it will have once loaded, worked out beforehand: as above, but from
+   numbers the page already knows. */
+.u-prose > figure img[style*='--w'] {
+  width: min(100%, var(--w) * 1px, 75vh * var(--w) / var(--h));
+  aspect-ratio: var(--w) / var(--h);
 }
 .u-prose figcaption {
   margin-top: 0.5em;
@@ -548,14 +639,34 @@
   color: var(--ink-soft);
 }
 
-/* A hairline that reads as a drawing rule rather than a divider. */
-.u-rule {
-  border-color: var(--rule-soft);
-}
-
 @media (min-width: 768px) {
   :root {
-    --stage-h: 66svh;
+    --stage-max: 66svh;
+  }
+}
+
+/* Home is about the room; a section is about its content, and a single project
+   or post more so. The canvas keeps its full height behind (--stage-max) and
+   the camera re-centres what is left in view, so nothing is resized. The page
+   colours are kept under a second name, for what the night stage draws in
+   them. */
+[data-stage] {
+  display: contents;
+  --page-plaster: var(--plaster);
+  --page-ink: var(--ink);
+}
+[data-stage="section"] {
+  --stage-h: 44svh;
+}
+[data-stage="detail"] {
+  --stage-h: 36svh;
+}
+@media (min-width: 768px) {
+  [data-stage="section"] {
+    --stage-h: 50svh;
+  }
+  [data-stage="detail"] {
+    --stage-h: 38svh;
   }
 }
 
@@ -604,4 +715,864 @@ canvas {
   background: var(--primary-dark);
 }
 
-/* Any additional styles should go here */
+/* ---------------------------------------------------------------------------
+   The page under the stage.
+
+   Same sheet, continued. Every page hangs off one margin column (17rem), the
+   way a drawing keeps its notes and title block to one side: the year on the
+   projects index, the title block on a project, the city on the CV, the date
+   on a post. The devices below are the ones a drawing actually uses, and each
+   carries information: a title block says what this is, a dimension line says
+   how long it took.
+--------------------------------------------------------------------------- */
+html {
+  /* Anchors clear the fixed top bar. */
+  scroll-padding-top: calc(var(--bar-h) + 1.25rem);
+  background: var(--plaster);
+}
+
+/* Unlayered on purpose, so it wins over the `focus:outline-none` utilities:
+   every control gets the same visible ring from the keyboard. */
+:focus-visible {
+  outline: 2px solid var(--live-ink);
+  outline-offset: 3px;
+}
+/* Places focus is sent to, not controls. */
+main:focus,
+h1:focus {
+  outline: none;
+}
+
+.u-skip {
+  position: fixed;
+  left: 1rem;
+  top: 0.5rem;
+  z-index: 60;
+  padding: 0.6rem 1rem;
+  background: var(--ink);
+  color: var(--plaster);
+  transform: translateY(-200%);
+}
+.u-skip:focus {
+  transform: none;
+}
+
+/* Section headings. */
+.u-title {
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  line-height: 1.1;
+  letter-spacing: -0.012em;
+  font-variation-settings: "wdth" 112, "wght" 600;
+  text-wrap: balance;
+}
+/* Names of things in a list: a project, an employer, a post. */
+.u-name {
+  line-height: 1.15;
+  letter-spacing: -0.008em;
+  font-variation-settings: "wdth" 108, "wght" 620;
+  text-wrap: balance;
+}
+
+.u-link {
+  text-decoration: underline;
+  text-decoration-color: var(--live);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.28em;
+  transition: color 150ms ease;
+  /* Room for a thumb. On an inline link this moves nothing around it. */
+  padding-block: 0.3rem;
+}
+.u-link:hover {
+  color: var(--live-ink);
+}
+
+/* In a title block nearly everything is a link; a red line under each would
+   shout. They keep the underline and turn red under the pointer. */
+:is(.tb, .quiet-links) .u-link {
+  text-decoration-color: var(--rule);
+}
+:is(.tb, .quiet-links) .u-link:hover {
+  text-decoration-color: var(--live);
+}
+
+/* Page heading. The rule under it is plotted left to right when the page
+   arrives: the one entrance on each page, and it says "new sheet". */
+.page-head {
+  position: relative;
+}
+.page-head::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 1px;
+  background: var(--ink);
+  transform-origin: left;
+  animation: plot 700ms cubic-bezier(0.3, 0, 0.2, 1) both;
+}
+@keyframes plot {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* Title block: ruled cells, label beside value. */
+.tb {
+  margin: 0;
+  border: 1px solid var(--ink);
+  background: var(--plaster-lift);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+.tb > div {
+  display: grid;
+  grid-template-columns: 5.25rem minmax(0, 1fr);
+}
+.tb > div + div {
+  border-top: 1px solid var(--rule-soft);
+}
+.tb dt {
+  padding: 0.5rem 0.75rem;
+  border-right: 1px solid var(--rule-soft);
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  line-height: 1.3125rem;
+}
+.tb dd {
+  margin: 0;
+  min-width: 0;
+  padding: 0.5rem 0.75rem;
+}
+
+/* Plate: a picture mounted on the sheet with crop marks just outside its
+   corners. They close in on hover, the way you square up a crop. */
+.plate {
+  --mark: 9px;
+  --gap: 5px;
+  position: relative;
+  display: block;
+}
+.plate__frame {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: var(--plaster-deep);
+}
+.plate__marks {
+  position: absolute;
+  inset: calc(-1 * var(--gap));
+  pointer-events: none;
+  opacity: 0.55;
+  --l: linear-gradient(var(--ink) 0 0);
+  background:
+    var(--l) 0 0 / var(--mark) 1px, var(--l) 0 0 / 1px var(--mark),
+    var(--l) 100% 0 / var(--mark) 1px, var(--l) 100% 0 / 1px var(--mark),
+    var(--l) 0 100% / var(--mark) 1px, var(--l) 0 100% / 1px var(--mark),
+    var(--l) 100% 100% / var(--mark) 1px, var(--l) 100% 100% / 1px var(--mark);
+  background-repeat: no-repeat;
+  transition: inset 180ms ease, opacity 180ms ease;
+}
+@media (hover: hover) {
+  .group:hover .plate__marks {
+    inset: 0;
+    opacity: 1;
+  }
+}
+
+/* Thumbnail to cover, when a project opens from the list. */
+::view-transition-group(cover) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1);
+}
+/* Thumbnail and cover are cropped differently: fill the frame, don't stretch. */
+::view-transition-old(cover),
+::view-transition-new(cover) {
+  height: 100%;
+  object-fit: cover;
+  overflow: clip;
+}
+/* The bars stay above the travelling picture. */
+.site-topbar {
+  view-transition-name: topbar;
+}
+.site-rail {
+  view-transition-name: rail;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 220ms;
+}
+
+/* A row that is one link: the title carries the state. */
+.row-link:hover .row-link__title,
+.row-link:focus-visible .row-link__title {
+  color: var(--live-ink);
+}
+.row-link__title {
+  transition: color 150ms ease;
+}
+
+/* ---------------------------------------------------------------------------
+   Pictures that do something: the clip a project opens with, a figure that
+   opens full size, and the large picture beside the projects index.
+--------------------------------------------------------------------------- */
+.lead__controls {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: flex;
+  gap: 1px;
+}
+/* On a still the button goes right: covers keep their logo on the left. */
+.lead__controls[data-still] {
+  left: auto;
+  right: 0;
+}
+.lead__controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  padding: 0 1rem;
+  background: var(--plaster);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.lead__controls button:hover {
+  background: var(--ink);
+  color: var(--plaster);
+}
+.lead__controls button:focus-visible {
+  outline-offset: -4px;
+}
+
+.enlarge {
+  position: relative;
+  display: block;
+  width: 100%;
+  cursor: zoom-in;
+}
+.enlarge__hint {
+  position: absolute;
+  right: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  background: var(--plaster);
+  color: var(--ink);
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.enlarge:hover .enlarge__hint {
+  background: var(--ink);
+  color: var(--plaster);
+}
+
+.viewer {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--plaster);
+  color: var(--ink);
+  overflow: hidden;
+}
+.viewer[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+/* On body, not html: with both set, body turns into a scroller of its own and
+   the page loses its place. */
+body:has(.viewer[open]) {
+  overflow: hidden;
+}
+.viewer__bar {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--ink);
+  font-size: 0.9375rem;
+}
+.viewer__bar p {
+  flex: 1;
+  min-width: 0;
+  margin: 0.5rem 1rem;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.viewer__bar button {
+  flex: none;
+  align-self: stretch;
+  min-height: 3rem;
+  padding: 0 1rem;
+  border-left: 1px solid var(--rule-soft);
+}
+.viewer__bar button:hover {
+  background: var(--ink);
+  color: var(--plaster);
+}
+.viewer__bar button:focus-visible {
+  outline-offset: -4px;
+}
+.viewer__sheet {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: clamp(0.75rem, 2.5vw, 2rem);
+  overflow: auto;
+  cursor: zoom-out;
+}
+.viewer__sheet img {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: calc(100dvh - 3rem - 2 * clamp(0.75rem, 2.5vw, 2rem));
+  cursor: default;
+}
+/* `safe`: a picture wider than the screen must still scroll to its left edge. */
+.viewer__sheet[data-actual] {
+  place-items: safe center;
+}
+.viewer__sheet[data-actual] img {
+  max-width: none;
+  max-height: none;
+}
+
+/* Projects index: the picture of the row under the pointer, large, in the
+   margin the years leave empty. Mouse only, and only where there is a margin. */
+.preview {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 1280px) {
+  .preview {
+    --w: min(30rem, calc(17rem + (100vw - 72rem) / 2));
+    position: fixed;
+    z-index: 20;
+    left: calc(max(0px, (100vw - 72rem) / 2) + 1.5rem + 17rem - var(--w));
+    bottom: calc(var(--rail-h) + 1.75rem);
+    width: calc(var(--w) - 1.5rem);
+    display: block;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 160ms ease;
+  }
+  .preview[data-on] {
+    opacity: 1;
+    /* Crossing the list on the way elsewhere should not flash pictures. */
+    transition-delay: 120ms;
+  }
+}
+
+/* A post in a list. The title's link is stretched over the row, so the days
+   of a travel log can be links of their own on top of it. */
+.post-row {
+  position: relative;
+}
+.post-row__link {
+  transition: color 150ms ease;
+}
+.post-row__link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.post-row:hover .post-row__link {
+  color: var(--live-ink);
+}
+.post-row__link:focus-visible {
+  outline: none;
+}
+.post-row__link:focus-visible::after {
+  outline: 2px solid var(--live-ink);
+  outline-offset: 3px;
+}
+
+/* ---------------------------------------------------------------------------
+   Route sheet: a travel log as a dimension line, one tick per day. Rows are
+   photo, line, day, place; columns come from RouteSheet.tsx.
+--------------------------------------------------------------------------- */
+.route {
+  --day: 8.5rem;
+  --gap: 3rem;
+  /* Room for the first tick's slant and for focus rings inside the scroller. */
+  margin: 0 -0.5rem;
+  padding: 0.25rem 0.5rem 0.5rem;
+  overflow-x: auto;
+}
+.route ol {
+  display: grid;
+  grid-template-rows: auto auto auto auto;
+}
+.route li {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+}
+.route__day {
+  min-width: var(--day);
+}
+.route__day a {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  justify-items: start;
+  align-content: start;
+}
+.route__photo {
+  position: relative;
+  grid-row: 1;
+  align-self: end;
+  width: 7rem;
+  aspect-ratio: 4 / 5;
+  margin-bottom: 0.75rem;
+  overflow: hidden;
+  background: var(--plaster-deep);
+}
+.route__photo img {
+  object-fit: cover;
+}
+/* The line and its tick are drawn at the top of the label row. */
+.route__label {
+  position: relative;
+  grid-row: 3;
+  padding: 0.8rem 0.75rem 0 0;
+  white-space: nowrap;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  font-variation-settings: "wdth" 104, "wght" 600;
+}
+.route__day a::before,
+.route__break::before {
+  content: "";
+  grid-row: 2;
+  align-self: center;
+  justify-self: stretch;
+  height: 1.5px;
+  background: var(--ink);
+}
+.route li:last-child a::before {
+  background: none;
+}
+.route__day a::after {
+  content: "";
+  grid-row: 2;
+  grid-column: 1;
+  align-self: center;
+  width: 15px;
+  height: 1.5px;
+  margin-left: -7.5px;
+  background: var(--ink);
+  transform: rotate(-52deg);
+}
+.route__day a::before {
+  grid-column: 1;
+}
+.route__date {
+  margin-left: 0.4em;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  font-variation-settings: "wdth" 96, "wght" 450;
+}
+.route__place {
+  grid-row: 4;
+  max-width: 11rem;
+  padding-right: 0.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+/* More than a day there: as wide as the stay, without widening its first day. */
+.route__place[data-stay] {
+  contain: inline-size;
+  width: calc(var(--stay) * 100%);
+  max-width: none;
+}
+/* The line is interrupted, as on a drawing, for days with no entry. */
+.route__break::before {
+  height: 9px;
+  background:
+    linear-gradient(var(--ink) 0 0) 0 50% / calc(50% - 5px) 1.5px no-repeat,
+    linear-gradient(var(--ink) 0 0) 100% 50% / calc(50% - 5px) 1.5px no-repeat,
+    linear-gradient(115deg, transparent 44%, var(--ink) 44% 56%, transparent 56%) 50% 50% / 10px 9px no-repeat;
+}
+.route__day a:hover {
+  color: var(--live-ink);
+}
+.route__day a:hover::after {
+  height: 3px;
+  background: var(--live);
+}
+
+.route[data-size="dense"] {
+  --day: 2.375rem;
+  --gap: 2rem;
+}
+.route[data-size="dense"] .route__photo {
+  width: 2rem;
+  margin-bottom: 0.625rem;
+}
+.route[data-size="dense"] .route__label {
+  font-size: 0.8125rem;
+}
+
+.route[data-size="small"] {
+  --day: 2.25rem;
+  --gap: 1.75rem;
+  position: relative;
+  z-index: 1;
+  width: fit-content;
+  max-width: calc(100% + 1rem);
+  margin-top: 0.75rem;
+}
+.route[data-size="small"] ol {
+  min-width: min(20rem, 60vw);
+}
+.route[data-size="small"] a {
+  padding-top: 0.5rem;
+}
+.route[data-size="small"] .route__label {
+  padding-top: 0.6rem;
+  font-size: 0.8125rem;
+}
+.route[data-size="small"] .route__place {
+  font-size: 0.8125rem;
+}
+
+/* ---------------------------------------------------------------------------
+   Career plan (CV): time drawn to scale, one dimension line per job or
+   degree. Positions come in as percentages of the axis: --a start, --b end.
+--------------------------------------------------------------------------- */
+.plan {
+  --years: 10;
+}
+.plan__axis {
+  position: relative;
+  height: 1.5rem;
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+}
+.plan__axis > span {
+  position: absolute;
+  left: var(--a);
+  padding-left: 4px;
+}
+.plan__axis > .plan__now {
+  left: auto;
+  right: 0;
+  color: var(--live-ink);
+}
+.plan__lane {
+  position: relative;
+  padding: 0.75rem 0 1rem;
+  background: linear-gradient(to right, var(--rule-soft) 1px, transparent 1px) 0 0 /
+    calc(100% / var(--years)) 100%;
+}
+.plan__today {
+  position: absolute;
+  inset: 0 auto 0 var(--b);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--live);
+}
+.plan__row {
+  position: relative;
+  display: block;
+  height: 3rem;
+}
+.plan__label {
+  position: absolute;
+  top: 0.35rem;
+  left: var(--a);
+  white-space: nowrap;
+  font-size: 0.9375rem;
+  line-height: 1.2;
+  /* Breaks the grid lines behind it, like lettering on a drawing. */
+  margin-left: 4px;
+  padding: 0 4px;
+  background: var(--plaster);
+  font-variation-settings: "wdth" 104, "wght" 560;
+}
+/* Late starters read back from their end instead of running off the sheet. */
+.plan__row[data-late] .plan__label {
+  left: auto;
+  right: calc(100% - var(--b));
+  margin: 0 6px 0 0;
+}
+.plan__time {
+  margin-left: 0.45em;
+  color: var(--ink-soft);
+  font-variation-settings: "wdth" 96, "wght" 450;
+}
+.plan__dim {
+  position: absolute;
+  bottom: 0.7rem;
+  left: var(--a);
+  width: calc(var(--b) - var(--a));
+  height: 1.5px;
+  background: var(--ink);
+  transform-origin: left;
+}
+.plan__row[data-kind="study"] .plan__dim {
+  height: 1px;
+}
+/* Oblique ticks, as on a dimensioned plan. */
+.plan__dim::before,
+.plan__dim::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 13px;
+  height: 1.5px;
+  margin-top: -0.75px;
+  background: var(--ink);
+  transform: rotate(-52deg);
+}
+.plan__dim::before {
+  left: -6.5px;
+}
+.plan__dim::after {
+  right: -6.5px;
+}
+/* Still going: no closing tick, it runs into the "now" line. */
+.plan__row[data-open] .plan__dim::after {
+  display: none;
+}
+/* Known only to the year: that stretch is dashed rather than guessed. */
+.plan__row[data-vague] .plan__dim {
+  background:
+    linear-gradient(var(--ink) 0 0) 100% 0 / calc(100% - var(--v)) 100% no-repeat,
+    repeating-linear-gradient(to right, var(--ink) 0 4px, transparent 4px 8px);
+}
+.plan__row:hover .plan__label {
+  color: var(--live-ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .plan[data-plot] .plan__dim {
+    animation: plot 900ms cubic-bezier(0.3, 0, 0.2, 1) both;
+  }
+}
+
+@media (max-width: 639px) {
+  .plan__label {
+    font-size: 0.875rem;
+  }
+  .plan__axis > span:nth-child(even):not(.plan__now) {
+    display: none;
+  }
+  .plan__row[data-mid] .plan__label {
+    left: auto;
+    right: calc(100% - var(--b));
+    margin: 0 6px 0 0;
+  }
+}
+
+@media (max-width: 359px) {
+  .plan__time {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-head::after {
+    animation: none;
+  }
+  .preview,
+  .plate__marks,
+  .row-link__title,
+  .u-link {
+    transition: none;
+  }
+}
+
+
+/* ---------------------------------------------------------------------------
+   Printed CV: A4, black on white, the site's chrome gone. Same structure as
+   the page: margin column for places and dates, text beside it.
+--------------------------------------------------------------------------- */
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm 15mm 13mm;
+  }
+  :root {
+    --plaster: #fff;
+    --plaster-lift: #fff;
+    --plaster-deep: #f2f2f2;
+    --ink: #111;
+    --ink-soft: #444;
+    --rule: #999;
+    --rule-soft: #ccc;
+  }
+  html,
+  body {
+    height: auto;
+    background: #fff;
+    font-size: 9.2pt;
+  }
+  .screen-only,
+  nav,
+  .page-head::after {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+  }
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+  a,
+  .u-link {
+    text-decoration: none;
+  }
+
+  /* Lines and list dashes are drawn as backgrounds, which browsers leave out
+     of print unless told otherwise. */
+  .cv * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .cv .page-head {
+    display: none;
+  }
+  .cv-print-head__contact {
+    display: flex;
+    gap: 6mm;
+  }
+  .cv :where(.mx-auto) {
+    max-width: none;
+    padding: 0;
+  }
+  .cv-print-head__name {
+    font-size: 23pt;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    font-variation-settings: "wdth" 118, "wght" 640;
+    margin-bottom: 1.5mm;
+  }
+  .cv-print-head__intro {
+    max-width: 125mm;
+    margin-top: 2.5mm;
+    font-size: 10pt;
+    line-height: 1.4;
+  }
+
+  .cv .cv-plan {
+    padding: 5mm 0 5mm;
+  }
+  .plan > div,
+  .plan > ol > li,
+  .cv .cv-place {
+    display: grid;
+    grid-template-columns: 30mm minmax(0, 1fr);
+    gap: 0 5mm;
+  }
+  .plan__axis {
+    grid-column: 2;
+    height: 4.5mm;
+    font-size: 7.5pt;
+  }
+  .plan > ol > li > p {
+    font-size: 9.5pt;
+    padding-top: 1.6mm;
+  }
+  .plan__lane {
+    padding: 0.8mm 0 1.2mm;
+  }
+  .plan__row {
+    height: 7.2mm;
+  }
+  .plan__label {
+    top: 0.9mm;
+    font-size: 8.5pt;
+  }
+  .plan__dim {
+    bottom: 1.4mm;
+  }
+  .plan__dim::before,
+  .plan__dim::after {
+    width: 9px;
+  }
+  .plan__dim::before {
+    left: -4.5px;
+  }
+  .plan__dim::after {
+    right: -4.5px;
+  }
+
+  .cv .cv-place {
+    padding: 3.2mm 0 4mm;
+    border-top: 0.75pt solid var(--ink);
+  }
+  .cv-place__name {
+    font-size: 11pt;
+    line-height: 1.2;
+    font-variation-settings: "wdth" 112, "wght" 620;
+  }
+  .cv .cv-entry {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 5mm;
+    padding: 2.8mm 0;
+    break-inside: avoid;
+  }
+  .cv .cv-entry:first-child {
+    padding-top: 0;
+  }
+  .cv .cv-entry:last-child {
+    padding-bottom: 0;
+  }
+  /* Dates to the right margin, where a CV reader looks for them. */
+  .cv .cv-entry > p {
+    order: 2;
+    padding: 0;
+    text-align: right;
+    font-size: 8.5pt;
+  }
+  .cv-entry__time {
+    display: block;
+    margin: 0 !important;
+  }
+  .cv-entry h3 {
+    font-size: 11pt;
+  }
+  .cv-entry h3 .cv-entry__role {
+    margin-top: 0.3mm;
+    font-size: 9.5pt;
+  }
+  .cv-entry :is(p, ul) {
+    font-size: 9.2pt;
+    line-height: 1.38;
+  }
+  .cv-entry div > :is(p, ul) {
+    margin-top: 1.2mm;
+  }
+  .cv-entry li + li {
+    margin-top: 0.7mm;
+  }
+  .cv .cv-tools > div {
+    display: grid;
+    grid-template-columns: 24mm 1fr;
+    padding: 0 0 1mm;
+    border: 0;
+  }
+  .cv .cv-tools :is(dt, dd) {
+    font-size: 9.2pt;
+  }
+  .cv > section:last-child {
+    padding-bottom: 0;
+  }
+}

@@ -1,0 +1,149 @@
+.stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  /* Set by the script in the page to the hour's own paper; see early.ts. */
+  background: var(--sheet-paper, var(--plaster));
+  --poche: #2e3338;
+}
+
+/* The sheet after dark: the site's palette turned negative, so crop marks,
+   title block and plan stay legible on the night drawing. On the stage, and on
+   the bar while the stage is behind it; the page below keeps its paper. */
+.afterDark[data-night] {
+  --ink: #ede4d6;
+  --ink-soft: #aeb0ad;
+  --rule: #5d656c;
+  --rule-soft: #454d55;
+  --sheet-line: #7d848a;
+  --plaster: #262d35;
+  --plaster-lift: #38424b;
+  --plaster-deep: #20262d;
+  --veil: rgba(38, 45, 53, 0.82);
+  --veil-strong: rgba(33, 40, 47, 0.93);
+  --live-ink: #ff8066;
+  --poche: #11151a;
+  color: #ede4d6;
+}
+
+/* Over the canvas, which stays out of sight until it has something to show. */
+.plan {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--sheet-paper, var(--plaster));
+}
+.plan[hidden],
+.stage[data-era] .plan {
+  display: none;
+}
+.plan svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: var(--fade, 1);
+}
+/* The room lies underneath now, on paper of the same colour. */
+.stage[data-rising] .plan {
+  background: none;
+}
+.stage[data-rising='still'] .plan {
+  background: var(--sheet-paper, var(--plaster));
+  opacity: 0;
+  transition: opacity 300ms linear;
+}
+/* A link to another place: this is not its title block. */
+.stage[data-era] :global(.sheet__block) {
+  visibility: hidden;
+}
+
+/* --drawn is how far the pen has come, 0..1; each stroke has its start and its
+   length in that. Without the script there is no pen and all of it is there. */
+.plan path {
+  --part: clamp(0, (var(--drawn, 1) - var(--a)) / var(--l), 1);
+  fill: none;
+  stroke: var(--ink);
+  stroke-linejoin: round;
+  stroke-dasharray: 1 1.1;
+  stroke-dashoffset: calc(1 - var(--part));
+}
+.plan .wall {
+  stroke-width: 1.2;
+  fill: var(--poche);
+  fill-opacity: calc((var(--drawn, 1) - var(--a) - var(--l)) * 14);
+}
+.plan .line {
+  stroke-width: 1;
+  stroke-opacity: 0.8;
+}
+.plan .thing {
+  stroke-width: 1;
+  stroke-opacity: 0.5;
+}
+.plan .hatch {
+  stroke-width: 1;
+  stroke-opacity: 0.2;
+}
+.figure {
+  font-family: var(--font-archivo), system-ui, sans-serif;
+  font-size: 11px;
+  font-variation-settings: 'wdth' 104, 'wght' 560;
+  font-variant-numeric: tabular-nums;
+  fill: var(--ink-soft);
+  opacity: calc((var(--drawn, 1) - 0.95) * 20);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage {
+    --drawn: 1;
+  }
+}
+
+.plot {
+  position: absolute;
+  inset: calc(var(--bar-h) + 1rem) 0 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.plot[data-covers] {
+  inset: 0;
+  padding: calc(var(--bar-h) + 1rem) 0 1rem;
+  background: var(--sheet-paper, var(--plaster));
+}
+.plot svg {
+  width: min(82%, 46rem);
+  height: 100%;
+}
+.outline {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.55;
+  stroke-dasharray: 9 7;
+  vector-effect: non-scaling-stroke;
+}
+.pegs {
+  fill: none;
+  stroke: var(--ink);
+  vector-effect: non-scaling-stroke;
+}
+.caption {
+  position: absolute;
+  display: grid;
+  gap: 0.45rem;
+  text-align: center;
+  color: var(--ink);
+}
+.caption strong {
+  font-size: 1.125rem;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-variation-settings: 'wdth' 125, 'wght' 640;
+}
+.caption span {
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  color: var(--ink-soft);
+}

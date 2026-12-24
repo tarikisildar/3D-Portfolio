@@ -2,21 +2,32 @@
 
 import { ReactNode } from 'react'
 import dynamic from 'next/dynamic'
+import { usePathname } from 'next/navigation'
 import Footer from '@/components/ui/Footer'
 import { TopBar } from '@/components/layout/TopBar'
 import { SectionRail } from '@/components/layout/SectionRail'
 import { ModelProvider } from '@/components/three/ModelContext'
 import { ProcrastinateProvider } from '@/components/three/ProcrastinateContext'
 import { ChapterProvider } from '@/components/three/ChapterContext'
+import { StageSheet } from '@/components/three/arrival/StageSheet'
 
-// Dynamically import the 3D scene component with no SSR
-const Scene3D = dynamic(() => import('../three/Scene3D'), {
-  ssr: false,
-  loading: () => <div className="h-full w-full bg-[var(--plaster)]" />,
-})
+// The 3D scene exists only in the browser. Until it is there, the stage shows
+// the floor plan (StageSheet), so there is nothing to render for "loading".
+const loadScene = () => import('../three/Scene3D')
+const Scene3D = dynamic(loadScene, { ssr: false })
+// Asked for as soon as this file runs, not once the page has hydrated.
+if (typeof window !== 'undefined') void loadScene().catch(() => {})
 
 interface SiteWrapperProps {
   children: ReactNode
+  /** For the footer's copyright line. */
+  year: number
+}
+
+/** How much of the screen the room gets; see --stage-h in globals.css. */
+function stageFor(pathname: string) {
+  if (pathname === '/') return 'home'
+  return /^\/(projects|blog)\/./.test(pathname) ? 'detail' : 'section'
 }
 
 /**
@@ -31,28 +42,39 @@ interface SiteWrapperProps {
  * Chrome is two thin bars with the viewport between them: when you are in, up
  * top; where in the room you are looking, along the bottom.
  */
-export default function SiteWrapper({ children }: SiteWrapperProps) {
+export default function SiteWrapper({ children, year }: SiteWrapperProps) {
+  const stage = stageFor(usePathname())
   return (
     <ProcrastinateProvider>
       {/* ChapterProvider is outside ModelProvider because which room gets
           loaded is a function of which chapter is active. */}
       <ChapterProvider>
         <ModelProvider>
-          {/* The viewport. Fixed, full-bleed, and behind the content. */}
-          <div
-            className="fixed inset-x-0 top-0 z-0 overflow-hidden bg-[var(--plaster)]"
-            style={{ height: 'var(--stage-h)' }}
-          >
-            <Scene3D />
-          </div>
+          <div data-stage={stage}>
+          {/* Tab order: skip link, both bars, the room, then the page. */}
+          <a href="#content" className="u-skip screen-only">
+            Skip to the page
+          </a>
 
           <TopBar />
+          <SectionRail />
+
+          {/* The viewport. Fixed, full-bleed, and behind the content.
+              `screen-only` is dropped when a page is printed. */}
+          <div
+            className="screen-only fixed inset-x-0 top-0 z-0 overflow-hidden bg-[var(--plaster)]"
+            style={{ height: 'var(--stage-h)' }}
+          >
+            <StageSheet>
+              <Scene3D />
+            </StageSheet>
+          </div>
 
           {/* Reserves the stage, so the content begins exactly where the room
               ends. The intro then sits on screen from the moment the page
               opens rather than waiting behind a scroll. */}
           <div
-            className="pointer-events-none relative z-10"
+            className="screen-only pointer-events-none relative z-10"
             aria-hidden
             style={{ height: 'var(--stage-h)' }}
           />
@@ -60,14 +82,14 @@ export default function SiteWrapper({ children }: SiteWrapperProps) {
           {/* Everything below scrolls up over the room. */}
           <main
             id="content"
+            tabIndex={-1}
             className="relative z-10 bg-[var(--plaster)]"
             style={{ paddingBottom: 'calc(var(--rail-h) + env(safe-area-inset-bottom))' }}
           >
             {children}
-            <Footer />
+            <Footer year={year} />
           </main>
-
-          <SectionRail />
+          </div>
         </ModelProvider>
       </ChapterProvider>
     </ProcrastinateProvider>

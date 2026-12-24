@@ -2,6 +2,9 @@
 
 import Link from 'next/link'
 import { useChapter } from '@/components/three/ChapterContext'
+import { useTopOfPage } from '@/components/three/useStageNavigation'
+import { DEFAULT_CHAPTER_ID } from '@/data/chapters'
+import sheet from '@/components/three/arrival/StageSheet.module.css'
 
 /**
  * Name on the left, era on the right.
@@ -19,17 +22,21 @@ import { useChapter } from '@/components/three/ChapterContext'
 export function TopBar() {
   const { chapter, all, pending, goTo } = useChapter()
   const travelling = pending !== null
+  const toTop = useTopOfPage()
 
   return (
     <header
-      className="fixed inset-x-0 top-0 z-40 border-b border-[var(--rule-soft)]
-                 bg-[var(--veil)] backdrop-blur-md"
+      // data-night comes and goes with the stage behind it; see StageSheet.tsx.
+      suppressHydrationWarning
+      className={`site-topbar screen-only fixed inset-x-0 top-0 z-40 border-b border-[var(--rule-soft)]
+                 bg-[var(--veil)] backdrop-blur-md transition-colors duration-300 ${sheet.afterDark}`}
     >
       <div className="mx-auto flex h-[var(--bar-h)] max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <Link
-          href="/"
-          className="shrink-0 text-[0.9375rem] tracking-tight text-[var(--ink)] focus:outline-none
-                     focus-visible:underline"
+          href={chapter.id === DEFAULT_CHAPTER_ID ? '/' : `/?era=${chapter.id}`}
+          scroll={false}
+          onClick={toTop}
+          className="flex h-full shrink-0 items-center text-[0.9375rem] tracking-tight text-[var(--ink)]"
           style={{ fontVariationSettings: '"wdth" 112, "wght" 650' }}
         >
           Tarik Isildar
@@ -48,9 +55,8 @@ export function TopBar() {
                   disabled={travelling}
                   aria-current={current ? 'true' : undefined}
                   title={`${c.city}, ${c.period[0]}–${c.period[1] ?? 'now'}`}
-                  className="group relative shrink-0 px-1.5 py-1 transition-opacity
-                             disabled:cursor-not-allowed disabled:opacity-60
-                             focus:outline-none focus-visible:underline sm:px-2"
+                  className="group relative h-11 min-w-11 shrink-0 px-1.5 transition-opacity
+                             disabled:cursor-not-allowed disabled:opacity-60 sm:px-2"
                 >
                   <span
                     className="u-figures block text-[0.8125rem] leading-none"
@@ -78,7 +84,7 @@ export function TopBar() {
                   </span>
                   <span
                     aria-hidden
-                    className="absolute inset-x-0 -bottom-[1px] h-[2px]"
+                    className="absolute inset-x-0 bottom-[3px] h-[2px]"
                     style={{
                       background: 'var(--live)',
                       opacity: current || target ? 1 : 0,

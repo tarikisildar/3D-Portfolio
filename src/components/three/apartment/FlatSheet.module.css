@@ -1,0 +1,714 @@
+/* The flat's sheet. Same language as the title block: ruled cells, small
+   capitals, ink on paper; at night the variables turn it into its negative. */
+
+.sheet,
+.strip {
+  pointer-events: auto;
+  position: absolute;
+  z-index: 10;
+  color: var(--ink);
+  background: var(--veil-strong);
+  border: 1px solid var(--sheet-line, var(--ink));
+  transition: background-color 400ms ease, color 400ms ease, border-color 400ms ease;
+}
+
+.sheet {
+  top: calc(var(--bar-h) + 22px);
+  left: 22px;
+  width: 264px;
+  max-height: calc(100% - var(--bar-h) - 22px - 76px);
+  overflow-y: auto;
+  scrollbar-width: none;
+  animation: unfold 260ms ease-out;
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.sheet button,
+.strip {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.sheet button {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.sheet button:focus-visible,
+.sheet input:focus-visible,
+.strip:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 1px;
+}
+
+.strip {
+  top: calc(var(--bar-h) + 22px);
+  left: 22px;
+  display: flex;
+  align-items: stretch;
+  height: 32px;
+  padding: 0;
+  font-size: 0.75rem;
+  line-height: 30px;
+  white-space: nowrap;
+  font-variation-settings: "wdth" 104, "wght" 540;
+}
+.strip > span {
+  padding: 0 10px;
+}
+.strip > span + span {
+  border-left: 1px solid var(--rule);
+}
+.strip .stripName {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-variation-settings: "wdth" 104, "wght" 640;
+}
+.stripLamps {
+  color: var(--ink-soft);
+}
+.strip:hover {
+  background: var(--plaster-lift);
+}
+
+/* ------------------------------------------------------------------- time */
+
+.clock {
+  padding: 7px 12px 8px;
+  border-bottom: 1px solid var(--rule);
+}
+.now {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.time {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 1.125rem;
+  line-height: 1.2;
+}
+.phase {
+  font-size: 0.75rem;
+  font-variation-settings: "wdth" 104, "wght" 560;
+}
+.live {
+  color: var(--ink-soft);
+  font-variation-settings: "wdth" 100, "wght" 450;
+}
+.sheet .close {
+  width: 32px;
+  height: 32px;
+  margin: -4px -10px -4px 0;
+  display: grid;
+  place-items: center;
+  color: var(--ink-soft);
+}
+.sheet .close:hover {
+  color: var(--ink);
+}
+
+/* A ruler of the day: the part with sun is drawn light, the rest solid. */
+.slider {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  background: none;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border: 1px solid var(--sheet-line, var(--ink));
+  background: linear-gradient(
+    to right,
+    var(--sheet-line, var(--ink)) calc(var(--rise) - 3%),
+    transparent calc(var(--rise) + 3%),
+    transparent calc(var(--set) - 3%),
+    var(--sheet-line, var(--ink)) calc(var(--set) + 3%)
+  );
+}
+.slider::-moz-range-track {
+  height: 4px;
+  border: 1px solid var(--sheet-line, var(--ink));
+  background: linear-gradient(
+    to right,
+    var(--sheet-line, var(--ink)) calc(var(--rise) - 3%),
+    transparent calc(var(--rise) + 3%),
+    transparent calc(var(--set) - 3%),
+    var(--sheet-line, var(--ink)) calc(var(--set) + 3%)
+  );
+}
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 10px;
+  height: 18px;
+  margin-top: -7px;
+  background: var(--plaster-lift);
+  border: 1.5px solid var(--ink);
+  border-radius: 0;
+}
+.slider::-moz-range-thumb {
+  width: 7px;
+  height: 15px;
+  background: var(--plaster-lift);
+  border: 1.5px solid var(--ink);
+  border-radius: 0;
+}
+
+.presets {
+  display: flex;
+  border: 1px solid var(--rule);
+}
+.presets button {
+  flex: 1;
+  height: 26px;
+  font-size: 0.75rem;
+  font-variation-settings: "wdth" 104, "wght" 540;
+}
+.presets button + button {
+  border-left: 1px solid var(--rule);
+}
+.presets button:hover {
+  background: var(--plaster-lift);
+}
+.presets button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--plaster);
+}
+
+/* A ruler with a button at its start that runs along it. */
+.day {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sheet .play,
+.drawer .play {
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.sheet .play {
+  width: 24px;
+  height: 24px;
+  margin-left: -6px;
+}
+.play:hover {
+  color: var(--live-ink);
+}
+
+/* ------------------------------------------------------------------- plan */
+
+.planBox {
+  padding: 10px 12px 5px;
+}
+.plan {
+  position: relative;
+  margin: 0 auto;
+}
+.plan > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.wall {
+  fill: var(--ink);
+}
+.window {
+  stroke: var(--ink);
+  stroke-width: 0.05;
+}
+.door {
+  fill: none;
+  stroke: var(--ink-soft);
+  stroke-width: 0.035;
+}
+.hatch {
+  stroke: var(--ink-soft);
+  stroke-width: 0.03;
+  opacity: 0.45;
+}
+.closed {
+  stroke: var(--ink-soft);
+  stroke-width: 0.03;
+  stroke-dasharray: 0.18 0.14;
+  stroke-opacity: 0.6;
+}
+.cone {
+  transition: opacity 300ms ease;
+}
+.cone path {
+  fill: var(--live);
+  opacity: 0.26;
+}
+.cone circle {
+  fill: var(--live);
+}
+
+.sheet .lamp,
+.sheet .stop {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  display: grid;
+  place-items: center;
+}
+.lamp::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+  background: var(--plaster);
+  transition: background-color 250ms ease, border-color 250ms ease, box-shadow 250ms ease;
+}
+.lamp[data-on]::before {
+  background: #ffc65c;
+  border-color: #b9771a;
+  box-shadow: 0 0 0 3px rgba(255, 190, 80, 0.3), 0 0 12px 5px rgba(255, 180, 70, 0.4);
+}
+.lamp:hover::before {
+  transform: scale(1.25);
+}
+
+/* An elevation mark, as on any plan: a circle to stand in, a point to look. */
+.stop svg {
+  transform: rotate(var(--heading));
+  overflow: visible;
+}
+.stop path {
+  fill: var(--ink-soft);
+}
+.stop circle {
+  fill: var(--plaster);
+  stroke: var(--ink-soft);
+  stroke-width: 1.3;
+}
+.stop:hover path,
+.stop:focus-visible path {
+  fill: var(--live);
+}
+.stop:hover circle,
+.stop:focus-visible circle {
+  stroke: var(--live);
+}
+/* The live cone is standing here instead. */
+.stop[aria-pressed="true"] svg {
+  opacity: 0;
+}
+
+.hint {
+  margin: 4px 0 0;
+  font-size: 0.6875rem;
+  line-height: 1.3;
+  color: var(--ink-soft);
+}
+
+/* --------------------------------------------------------------- switches */
+
+.switches {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--rule);
+}
+.switches li {
+  border-bottom: 1px solid var(--rule-soft);
+}
+.switches li:nth-child(odd) {
+  border-right: 1px solid var(--rule-soft);
+}
+.switches li:last-child,
+.switches li:nth-last-child(2):nth-child(odd) {
+  border-bottom: 0;
+}
+.sheet .switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  height: 28px;
+  padding: 0 10px 0 12px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  text-align: left;
+  font-variation-settings: "wdth" 98, "wght" 500;
+}
+.switch:hover {
+  background: var(--plaster-lift);
+}
+.rocker {
+  flex: none;
+  position: relative;
+  width: 20px;
+  height: 10px;
+  border: 1px solid var(--ink-soft);
+}
+.rocker::after {
+  content: "";
+  position: absolute;
+  inset: 1px 10px 1px 1px;
+  background: var(--ink-soft);
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+.switch[aria-checked="true"] .rocker {
+  border-color: var(--ink);
+}
+.switch[aria-checked="true"] .rocker::after {
+  transform: translateX(9px);
+  background: #f0a93a;
+}
+
+/* ------------------------------------------------------------------- foot */
+
+.foot {
+  display: flex;
+  align-items: stretch;
+  border-top: 1px solid var(--rule);
+}
+.foot dl {
+  flex: none;
+  margin: 0;
+  padding: 5px 10px 6px 12px;
+  border-right: 1px solid var(--rule-soft);
+}
+.foot dt {
+  font-size: 0.5625rem;
+  line-height: 1.2;
+  color: var(--ink-soft);
+}
+.foot dt a {
+  color: inherit;
+}
+.foot dd {
+  margin: 2px 0 0;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  font-variation-settings: "wdth" 104, "wght" 560;
+}
+.sheet .copy {
+  flex: 1;
+  min-height: 34px;
+  padding: 0 10px 0 12px;
+  text-align: left;
+  font-size: 0.75rem;
+  line-height: 1.15;
+  font-variation-settings: "wdth" 98, "wght" 520;
+}
+.copy:hover {
+  background: var(--plaster-lift);
+}
+
+/* A label beside whatever the pointer is on in the room. */
+.hover {
+  pointer-events: none;
+  position: absolute;
+  z-index: 9;
+  left: 0;
+  top: 0;
+  padding: 5px 9px;
+  background: var(--ink);
+  color: var(--plaster);
+  font-size: 0.75rem;
+  line-height: 1;
+  white-space: nowrap;
+  font-variation-settings: "wdth" 102, "wght" 520;
+}
+
+/* What is near while walking: corners like the sheet's own crop marks, and full
+   ones round what E would use. */
+.mark {
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0.6;
+  transition: opacity 160ms;
+  z-index: 4;
+  color: var(--live);
+  --corner: 9px;
+  --line: 1.5px;
+  background:
+    linear-gradient(currentColor 0 0) 0 0 / var(--corner) var(--line),
+    linear-gradient(currentColor 0 0) 0 0 / var(--line) var(--corner),
+    linear-gradient(currentColor 0 0) 100% 0 / var(--corner) var(--line),
+    linear-gradient(currentColor 0 0) 100% 0 / var(--line) var(--corner),
+    linear-gradient(currentColor 0 0) 0 100% / var(--corner) var(--line),
+    linear-gradient(currentColor 0 0) 0 100% / var(--line) var(--corner),
+    linear-gradient(currentColor 0 0) 100% 100% / var(--corner) var(--line),
+    linear-gradient(currentColor 0 0) 100% 100% / var(--line) var(--corner);
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.45));
+  animation: mark 260ms ease-out;
+}
+.mark[data-focus] {
+  opacity: 1;
+  --corner: 14px;
+  --line: 2.5px;
+}
+/* The key, where there is one. */
+@media (hover: hover) {
+  .mark[data-focus]::after {
+    content: "E";
+    position: absolute;
+    left: 50%;
+    top: -12px;
+    width: 20px;
+    height: 20px;
+    margin-left: -10px;
+    background: var(--live-ink);
+    color: var(--plaster);
+    font-size: 0.6875rem;
+    line-height: 20px;
+    text-align: center;
+    font-variation-settings: "wdth" 102, "wght" 650;
+  }
+}
+@keyframes mark {
+  from {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+
+/* ------------------------------------------------- two columns, low stages */
+
+.sheet[data-layout='wide'] {
+  width: auto;
+  max-height: none;
+  display: grid;
+  grid-template-columns: 208px 264px;
+  grid-template-rows: auto 1fr;
+}
+[data-layout='wide'] .planBox {
+  grid-area: 1 / 1 / span 2;
+  border-right: 1px solid var(--rule);
+}
+[data-layout='wide'] .clock {
+  grid-area: 1 / 2;
+}
+[data-layout='wide'] .switches {
+  grid-area: 2 / 2;
+  align-content: start;
+}
+/* Below a rack of tapes, where there is one. */
+[data-layout='wide'] .foot {
+  grid-column: 1 / span 2;
+}
+[data-layout='wide'] .foot dl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+[data-layout='wide'] .foot dd {
+  margin: 0;
+}
+
+/* ------------------------------------------- along the foot of the stage */
+
+.drawer,
+.places {
+  pointer-events: auto;
+  position: absolute;
+  z-index: 11;
+  left: 8px;
+  right: 8px;
+  bottom: 16px;
+  color: var(--ink);
+  background: var(--veil-strong);
+  border: 1px solid var(--sheet-line, var(--ink));
+  animation: raise 260ms ease-out;
+}
+@keyframes raise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.drawer button,
+.places button {
+  font: inherit;
+  font-size: 0.8125rem;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0 13px;
+  height: 44px;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.drawer button:focus-visible,
+.drawer input:focus-visible,
+.places button:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: -2px;
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--rule);
+}
+.tabs > div {
+  display: flex;
+}
+.tabs > div button {
+  color: var(--ink-soft);
+  font-variation-settings: "wdth" 104, "wght" 540;
+}
+.tabs > div button[aria-pressed="true"] {
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--live);
+}
+.tabs p {
+  flex: 1;
+  margin: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.tabs p span {
+  color: var(--ink-soft);
+}
+.drawer .close {
+  flex: none;
+  width: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+.drawer .switches,
+.names {
+  display: flex;
+  border: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.drawer .switches li,
+.drawer .switches li:nth-child(odd) {
+  flex: none;
+  border: 0;
+  border-right: 1px solid var(--rule-soft);
+}
+.drawer .switch {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.timeRow {
+  display: flex;
+  align-items: center;
+}
+.timeRow .day {
+  flex: 1;
+}
+.drawer .day .play {
+  width: 44px;
+  padding: 0;
+}
+.drawer .slider {
+  height: 44px;
+}
+.timeRow > button {
+  margin-left: 12px;
+  border-left: 1px solid var(--rule);
+}
+.timeRow > button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--plaster);
+}
+
+.places {
+  display: flex;
+}
+.places .out {
+  flex: none;
+  border-right: 1px solid var(--rule);
+  font-variation-settings: "wdth" 104, "wght" 600;
+}
+.names {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.names button {
+  flex: none;
+  border-right: 1px solid var(--rule-soft);
+}
+.names button[aria-pressed="true"] {
+  color: var(--live-ink);
+  box-shadow: inset 0 2px 0 var(--live);
+}
+
+/* Between a phone and a desk the title block and the strip share a side. */
+@media (max-width: 1023px) {
+  /* Between the title block and the north point. */
+  .strip {
+    left: auto;
+    right: 64px;
+    height: 44px;
+    line-height: 42px;
+    font-size: 0.8125rem;
+  }
+  .strip > span + span {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .stripPhase,
+  .stripLamps {
+    display: none;
+  }
+}
+@media (max-width: 639px) {
+  /* Four tabs leave room for the time, not for the weather. */
+  .tabs[data-crowded] p span {
+    display: none;
+  }
+  .stripName span {
+    display: none;
+  }
+}
+
+/* And on the narrowest phones not for that either. */
+@media (max-width: 359px) {
+  .tabs[data-crowded] p {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .drawer,
+  .places,
+  .mark {
+    animation: none;
+  }
+  .sheet *,
+  .sheet *::before,
+  .sheet *::after {
+    transition: none !important;
+  }
+}

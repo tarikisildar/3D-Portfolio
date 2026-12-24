@@ -1,14 +1,11 @@
 'use client'
 
-import React, { createContext, useContext, useState, useEffect } from 'react'
-import * as THREE from 'three'
-import { useChapter } from './ChapterContext'
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { chapterInAddress, useChapter } from './ChapterContext'
+import type { LoadedRoom } from './roomLoader'
 
 interface ModelContextType {
-  roomModel: {
-    scene: THREE.Group
-    isLoaded: boolean
-  } | null
+  roomModel: LoadedRoom | null
   /** Set if the room could not be loaded after all retries. */
   error: string | null
 }
@@ -24,66 +21,10 @@ const MAX_RETRIES = 3
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** Release every GPU resource a room holds. */
-function disposeModel(model: THREE.Object3D) {
-  const textures = new Set<THREE.Texture>()
-
-  model.traverse((child) => {
-    if (!(child instanceof THREE.Mesh)) return
-
-    child.geometry?.dispose()
-
-    const materials: THREE.Material[] = Array.isArray(child.material)
-      ? child.material
-      : child.material
-        ? [child.material]
-        : []
-
-    for (const material of materials) {
-      // Collect every texture slot, not just `map` — the palette pipeline also
-      // produces emissive and metallic-roughness maps, and leaking those would
-      // defeat the point of unloading a chapter before loading the next.
-      for (const value of Object.values(material)) {
-        if (value instanceof THREE.Texture) textures.add(value)
-      }
-      material.dispose()
-    }
-  })
-
-  for (const texture of textures) texture.dispose()
-}
-
-/** Runtime prep. All the heavy lifting already happened at build time. */
-function prepareScene(scene: THREE.Group) {
-  scene.traverse((child) => {
-    if (child instanceof THREE.Mesh) {
-      child.frustumCulled = true
-      // Opting in is required: the Canvas enables the shadow map and the key
-      // light casts, but three ignores both unless the meshes say so.
-      child.castShadow = true
-      child.receiveShadow = true
-      // The room never moves, so per-frame matrix recomputation is wasted work.
-      child.matrixAutoUpdate = false
-      child.updateMatrix()
-    }
-  })
-  scene.updateMatrixWorld(true)
-}
-
-async function loadRoom(url: string): Promise<THREE.Group> {
-  const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js')
-  // Geometry is meshopt-compressed by the asset pipeline. This is a REQUIRED
-  // glTF extension, so without the decoder the load hard-fails.
-  const { MeshoptDecoder } = await import(
-    'three/examples/jsm/libs/meshopt_decoder.module.js'
-  )
-
-  const loader = new GLTFLoader()
-  loader.setMeshoptDecoder(MeshoptDecoder)
-
-  const gltf = await loader.loadAsync(url)
-  return gltf.scene
-}
+/** three.js and the loaders are in here, so it is fetched on its own. */
+const roomLoader = () => import('./roomLoader')
+// Asked for as soon as this file runs, not once React has got to the effect.
+if (typeof window !== 'undefined') void roomLoader().catch(() => {})
 
 /**
  * Loads the active chapter's room, and swaps it when the chapter changes.
@@ -94,46 +35,46 @@ async function loadRoom(url: string): Promise<THREE.Group> {
  * working and a lost context — and it is why the map transition is worth
  * having as a curtain: it covers exactly this gap.
  */
-export function ModelProvider({ children }: { children: React.ReactNode }) {
+export function ModelProvider({ children }: { children: ReactNode }) {
   const { chapter } = useChapter()
-  const url = chapter.model
+  const { id, model, baked, label } = chapter
 
-  const [scene, setScene] = useState<THREE.Group | null>(null)
+  const [room, setRoom] = useState<LoadedRoom | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
-    let loaded: THREE.Group | null = null
+    let loaded: LoadedRoom | null = null
 
     // Unload the outgoing room first.
-    setScene(null)
+    setRoom(null)
     setError(null)
 
     // A chapter whose room has not been built yet. Nothing to fetch, and not an
-    // error — Scene3D shows an under-construction panel instead.
-    if (!url) return
+    // error — the stage shows its empty plot instead. Nor is there on the way
+    // to a deep-linked chapter, which takes over in this same round of effects.
+    if (!model || (!entered && chapterInAddress() !== id)) return
+    entered = true
 
     void (async () => {
       for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
         try {
-          const next = await loadRoom(url)
-
+          const loader = await roomLoader()
+          const next = await loader.loadRoom(model, baked)
           // The chapter changed (or we unmounted) while this was in flight.
           if (cancelled) {
-            disposeModel(next)
+            loader.disposeRoom(next)
             return
           }
-
-          prepareScene(next)
           loaded = next
-          setScene(next)
+          setRoom(next)
           return
         } catch (err) {
           if (cancelled) return
 
           if (attempt === MAX_RETRIES) {
-            console.error(`Failed to load room "${url}" after ${MAX_RETRIES} retries`, err)
-            setError(`Could not load ${chapter.label}.`)
+            console.error(`Failed to load room "${model}" after ${MAX_RETRIES} retries`, err)
+            setError(`Could not load ${label}.`)
             return
           }
           await delay(1000 * (attempt + 1))
@@ -143,14 +84,18 @@ export function ModelProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       cancelled = true
-      if (loaded) disposeModel(loaded)
+      const old = loaded
+      if (old) void roomLoader().then((loader) => loader.disposeRoom(old))
     }
-  }, [url, chapter.label])
+  }, [id, model, baked, label])
 
-  const value = {
-    roomModel: scene ? { scene, isLoaded: true } : null,
-    error,
-  }
+  // For one render after a change of chapter the state still holds the room
+  // being left. Nobody may see it next to the new chapter's data.
+  const current = room && room.model === model ? room : null
+  const value = useMemo(() => ({ roomModel: current, error }), [current, error])
 
   return <ModelContext.Provider value={value}>{children}</ModelContext.Provider>
 }
+
+/** Whether the first chapter of this visit has started to load. */
+let entered = false

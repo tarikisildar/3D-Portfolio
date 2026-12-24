@@ -45,7 +45,7 @@ export type CvPlace = {
   /** Optional line on what this move was about. */
   note?: string
   year:number
-  /** Newest last: the page reads top to bottom as the story went. */
+  /** In any order; the page sorts them, newest first. */
   entries: CvEntry[]
 }
 
@@ -54,8 +54,6 @@ export type Cv = {
   intro: string
   places: CvPlace[]
   skills: { label: string; items: string[] }[]
-  /** Ways to get in touch, shown at the foot of the page. */
-  contact: CvLink[]
 }
 
 export const cv: Cv = {
@@ -173,12 +171,5 @@ export const cv: Cv = {
     },
     { label: 'Systems', items: ['ROS', 'Docker', 'CMake', 'Bazel', 'Git', 'CI/CD'] },
     { label: 'ML and web', items: ['PyTorch', 'TensorFlow', 'FastAPI', 'Flask', 'React'] },
-  ],
-
-  // Same addresses as the footer.
-  contact: [
-    { label: 'Email', href: 'mailto:tarikisildar@gmail.com' },
-    { label: 'LinkedIn', href: 'https://linkedin.com/in/tariksldr' },
-    { label: 'GitHub', href: 'https://github.com/tarikisildar' },
   ],
 }

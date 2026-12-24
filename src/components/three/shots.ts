@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { LookAt } from '@/data/chapters'
 
 /**
  * A camera shot: where the camera sits, which way it faces, and how tight the
@@ -25,6 +26,9 @@ export type PageType =
   | 'notFound'
   | 'procrastinate'
 
+/** What a room can bring along: a shot per section, and one more of home for upright screens. */
+export type AuthoredShots = Partial<Record<PageType | 'home_tall', Shot>>
+
 /** Objects named `shot_<section>` in a room GLB become that section's shot. */
 const SHOT_PREFIX = 'shot_'
 
@@ -39,11 +43,7 @@ const WORLD_UP = new THREE.Vector3(0, 1, 0)
  * Only needed for chapters whose rooms predate the Blender-authored camera
  * workflow; new rooms should carry `shot_*` cameras instead.
  */
-export function shotFromLookAt(
-  position: [number, number, number],
-  target: [number, number, number],
-  fov: number
-): Shot {
+export function shotFromLookAt({ position, target, fov }: LookAt): Shot {
   const eye = new THREE.Vector3(...position)
   const at = new THREE.Vector3(...target)
   // Matrix4.lookAt builds the orientation for an object at `eye` facing `at`,
@@ -60,7 +60,7 @@ export function shotFromLookAt(
  * Last-resort framing: a wide view of the origin. Used only when a chapter
  * supplies neither an authored nor a fallback shot for a section.
  */
-const SAFE_DEFAULT_SHOT: Shot = shotFromLookAt([0, 4, 8], [0, 0, 0], 50)
+const SAFE_DEFAULT_SHOT: Shot = shotFromLookAt({ position: [0, 4, 8], target: [0, 0, 0], fov: 50 })
 
 /**
  * Pull camera shots out of a loaded room.
@@ -75,10 +75,10 @@ const SAFE_DEFAULT_SHOT: Shot = shotFromLookAt([0, 4, 8], [0, 0, 0], 50)
  * whatever transform the room group carries is baked in automatically and the
  * shots stay glued to the furniture.
  */
-export function extractShots(root: THREE.Object3D): Partial<Record<PageType, Shot>> {
+export function extractShots(root: THREE.Object3D): AuthoredShots {
   root.updateMatrixWorld(true)
 
-  const shots: Partial<Record<PageType, Shot>> = {}
+  const shots: AuthoredShots = {}
   const position = new THREE.Vector3()
   const quaternion = new THREE.Quaternion()
   const scale = new THREE.Vector3()
@@ -86,7 +86,7 @@ export function extractShots(root: THREE.Object3D): Partial<Record<PageType, Sho
   root.traverse((obj) => {
     if (!obj.name.startsWith(SHOT_PREFIX)) return
 
-    const key = obj.name.slice(SHOT_PREFIX.length) as PageType
+    const key = obj.name.slice(SHOT_PREFIX.length) as keyof AuthoredShots
     if (!key) return
 
     obj.matrixWorld.decompose(position, quaternion, scale)
@@ -202,6 +202,26 @@ export function deriveShots(
 }
 
 /**
+ * Cameras named `look_<id>`: places to stand that belong to no page. Same
+ * conventions as the shots, so they are read the same way.
+ */
+export function extractLooks(root: THREE.Object3D): Record<string, Shot> {
+  root.updateWorldMatrix(true, true)
+  const looks: Record<string, Shot> = {}
+  root.traverse((object) => {
+    const camera = object as THREE.PerspectiveCamera
+    const id = /^look_(\w+)$/.exec((object.userData.name as string | undefined) ?? object.name)?.[1]
+    if (!id || !camera.isPerspectiveCamera) return
+    looks[id] = {
+      position: camera.getWorldPosition(new THREE.Vector3()),
+      quaternion: camera.getWorldQuaternion(new THREE.Quaternion()),
+      fov: camera.fov,
+    }
+  })
+  return looks
+}
+
+/**
  * Precedence: cameras authored in the room, then the chapter's own table, then
  * auto-framing from the room's bounds, then a fixed wide view.
  *
@@ -210,7 +230,7 @@ export function deriveShots(
  */
 export function resolveShots(
   authored: Partial<Record<PageType, Shot>>,
-  chapterFallbacks: Partial<Record<PageType, Shot>> = {},
+  chapterFallbacks: Partial<Record<PageType, Shot>>,
   derived: Partial<Record<PageType, Shot>> = {}
 ): Record<PageType, Shot> {
   const merged = { ...derived, ...chapterFallbacks, ...authored }

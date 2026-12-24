@@ -75,6 +75,10 @@ with `draft: true`.
 
 Within about five minutes of saving. Nothing to commit or deploy.
 
+The site only looks in Drive when somebody visits. After a quiet spell the
+page first shows its last copy and swaps in the new one a few seconds later,
+by itself (`src/components/ui/Freshen.tsx`).
+
 ## Posting from Claude on your phone
 
 Claude can create and edit the Docs through the Google Drive connector. It

@@ -5,6 +5,11 @@ Blender to the live site.
 
 Rough time: an afternoon for the room, ten minutes for the wiring.
 
+> **Nuremberg and Munich go one step further.** Their light is baked in Blender,
+> one map per lamp, so the rooms follow the time of day and visitors can switch
+> the lamps. A place works fine without that: start with this page, and turn to
+> [Baked light](#7-optional-baked-light) once the room stands.
+
 ---
 
 ## 0. Before you model: the three rules
@@ -98,9 +103,13 @@ copying coordinates, no reload loop.
 **Put the camera where a person would stand.** Munich's shots work because
 they're at eye level among the furniture, not hovering above it.
 
-Nuremberg deliberately mixes a wider, elevated `shot_home` overview with
-detail shots: the CV clipboard, the TV meme viewed from the sofa, and the
-French-balcony chairs. Keep `shot_about` at its approved dining-room angle.
+Nuremberg mixes this with detail shots: the CV clipboard, the TV meme viewed
+from the sofa, and a seat by the balcony door. Keep `shot_about` at its approved
+dining-room angle. `shot_home` is up in a corner of the living room, so that the
+room fills the screen; `shot_home_tall` is the same for phones. The plan
+seen while loading is framed by `overview` in the chapter data. To move one of
+its cameras, edit `models-src/apartment/cameras.py` and run
+`python3 models-src/apartment/place_cameras.py`; nothing has to be rendered.
 
 For Procrastinate, frame the computer with `shot_procrastinate` and name its
 separate, UV-mapped display mesh `screen_procrastinate`. The website swaps only
@@ -214,7 +223,7 @@ PNGs to `.visual-check/`.
 
 ## 5. Register the chapter
 
-Add an entry to `src/data/chapters.ts`:
+Add a file to `src/data/chapters/`, list it in `index.ts` there:
 
 ```ts
 const BERLIN: Chapter = {
@@ -305,6 +314,49 @@ Worth checking:
 
 ---
 
+## 7. Optional: baked light
+
+What makes Nuremberg and Munich glow is light calculated in Blender instead of
+in the browser. [`models-src/apartment/README.md`](../models-src/apartment/README.md)
+explains the files and names; [`models-src/munich/`](../models-src/munich) is
+the example to copy, because it takes an existing `.glb`, gives it better
+materials and lamps, and bakes it with the flat's tools:
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender -b -P models-src/munich/bake.py -- --out /tmp/munich
+node scripts/pack-apartment.mjs /tmp/munich munich-baked munich
+```
+
+The model and its light maps belong together: always pack both from one bake.
+
+Then add `baked` to the chapter, next to `model`. Only the first two are needed:
+
+| Field | What it does |
+|---|---|
+| `light` | Folder with the light maps, ending in `/` |
+| `lamps` | Each lamp's name, whether it comes on at dusk (`evening`), its click |
+| `overview` | What Home must show, and the angle on wide and on upright screens |
+| `cut` | Height in metres at which walls are cut off in the overview |
+| `plan` | The drawing: shown while the room loads, and in "Plan & light" |
+| `looks`, `walk` | Places to stand, from `look_<id>` cameras, and where "Walk around" starts |
+| `things` | Boxes round what someone on foot can use besides lamps and `object_*`: pages, videos, the coffee game |
+| `greets` | A lamp that lights up while someone stands at a place after dark |
+| `weather` | Real weather in the windows. Knows only Nuremberg (`src/app/api/weather`) |
+| `plainView` | An ordinary town outside, without the castle and church towers |
+| `boombox` | The room has an `object_boombox` that plays music |
+| `deck` | Where that boombox stands, so its door opens and the cassettes go in (`tapeDeck.ts`) |
+
+All of them are described in `src/data/chapters/types.ts`. When you have moved
+furniture, change the `plan` too, or the drawing no longer matches the room.
+
+When Home looks different, renew the picture that shared links show:
+
+```bash
+node scripts/og-image.mjs http://localhost:3000
+```
+
+---
+
 ## How the pieces fit
 
 ```
@@ -317,7 +369,7 @@ models-src/rooms/<id>.glb          source export, committed, not served
 public/models/<id>.glb             optimised build output, served
    │
    ▼
-src/data/chapters.ts               registers it as a chapter
+src/data/chapters/                 registers it as a chapter
 ```
 
 **Camera shot precedence**, highest first:

@@ -1,0 +1,69 @@
+/* Over the foot of the stage, clear of the title block and the buttons. */
+.place {
+  pointer-events: none;
+  position: absolute;
+  z-index: 8;
+  inset-inline: 12px;
+  bottom: 76px;
+  display: flex;
+  justify-content: center;
+}
+
+.hint {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 0;
+  margin: 0;
+  padding: 8px 4px;
+  border: 1px solid var(--rule-soft);
+  background: var(--veil-strong);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  font-variation-settings: "wdth" 100, "wght" 540;
+  animation: come 420ms 900ms ease-out both;
+}
+.hint > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+}
+.hint > span + span {
+  border-left: 1px solid var(--rule-soft);
+}
+
+.keys {
+  display: inline-flex;
+  gap: 3px;
+}
+.keys kbd {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid currentColor;
+  font: inherit;
+  font-size: 0.6875rem;
+  line-height: 1;
+}
+
+@keyframes come {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* The way out and the viewpoints have a row of their own along the foot. */
+@media (max-width: 1023px) {
+  .place {
+    bottom: 124px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hint {
+    animation: none;
+  }
+}

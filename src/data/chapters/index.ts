@@ -2,7 +2,7 @@ import { ANKARA } from './ankara'
 import { MUNICH } from './munich'
 import { NUREMBERG } from './nuremberg'
 
-export type { Chapter, ChapterContent } from './types'
+export type { Chapter, ChapterContent, FloorPlan, LookAt, OverviewAngle, Rect, TapeId, WallSwitchPlace } from './types'
 
 /**
  * Chronological. The map transition animates between consecutive entries, and

@@ -1,13 +1,37 @@
-import { redirect } from 'next/navigation'
+import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
+import projects from '@/data/projects'
+import { ProjectDetail } from '@/components/ui/ProjectDetail'
+import { hasShareCard } from '@/components/ui/imageSizes'
+import { summaryOf } from '@/components/ui/projectList'
+import { pageMetadata } from '@/app/metadata'
 
-// Old per-project URLs (/projects/<slug>) predate the projects page opening a
-// project in place. Kept as a redirect so links shared back then still land
-// on the right project.
 type Props = {
   params: Promise<{ slug: string }>
 }
 
-export default async function LegacyProjectRedirect({ params }: Props) {
+const find = async (params: Props['params']) => {
   const { slug } = await params
-  redirect(`/projects?project=${encodeURIComponent(slug)}`)
+  return projects.find((p) => p.slug === slug)
+}
+
+export function generateStaticParams() {
+  return projects.map(({ slug }) => ({ slug }))
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const project = await find(params)
+  if (!project) return {}
+  return pageMetadata({
+    title: project.title,
+    description: summaryOf(project),
+    path: `/projects/${project.slug}`,
+    image: hasShareCard(project.imageUrl) ? `/images/og/${project.slug}.jpg` : project.imageUrl,
+  })
+}
+
+export default async function ProjectPage({ params }: Props) {
+  const project = await find(params)
+  if (!project) notFound()
+  return <ProjectDetail project={project} />
 }

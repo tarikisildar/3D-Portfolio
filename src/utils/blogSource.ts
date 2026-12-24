@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import sharp from 'sharp';
 import { cache } from 'react';
 import {
   DOC_MIME,
@@ -119,6 +120,23 @@ export const listPostFiles = cache(async (folder: PostFolder): Promise<PostFile[
 
 export async function readPostText(file: PostFile) {
   return typeof file.ref === 'string' ? fs.readFileSync(file.ref, 'utf8') : readText(file.ref);
+}
+
+/** Width and height of a picture as shown, or null for a video or an unreadable file. */
+export async function pictureSize(file: PostFile): Promise<[number, number] | null> {
+  if (!file.mime.startsWith('image/')) return null;
+  if (typeof file.ref !== 'string') {
+    const { width, height, rotation = 0 } = file.ref.imageMediaMetadata ?? {};
+    if (!width || !height) return null;
+    return rotation % 2 ? [height, width] : [width, height];
+  }
+  try {
+    const { width, height, orientation = 1 } = await sharp(file.ref).metadata();
+    if (!width || !height) return null;
+    return orientation > 4 ? [height, width] : [width, height];
+  } catch {
+    return null;
+  }
 }
 
 export async function readPostBytes(file: PostFile) {

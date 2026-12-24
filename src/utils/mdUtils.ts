@@ -1,4 +1,4 @@
-import { findPostFolder, listPostFiles, listPostFolders, readPostText, type PostFile } from './blogSource';
+import { findPostFolder, listPostFiles, listPostFolders, pictureSize, readPostText, type PostFile } from './blogSource';
 
 /**
  * Blog posts: one folder per post, from Google Drive or src/content/blog
@@ -30,6 +30,18 @@ import { findPostFolder, listPostFiles, listPostFolders, readPostText, type Post
 /** Drafts are visible while developing, so they can be previewed. */
 const SHOW_DRAFTS = process.env.NODE_ENV === 'development';
 
+export type PostPhoto = { src: string; alt: string };
+
+/** One day of a travel log, as the route sheet draws it. */
+export type RouteDay = {
+  /** Anchor of the day's first entry. */
+  id: string;
+  date: string;
+  day: number;
+  place?: string;
+  photo?: PostPhoto;
+};
+
 export type BlogPostMeta = {
   slug: string;
   title: string;
@@ -42,6 +54,10 @@ export type BlogPostMeta = {
   /** Travel logs only: how many days have entries, and the date of the latest. */
   entryCount: number;
   updated?: string;
+  /** First photo in the post, or in a log's earliest day that has one. */
+  photo?: PostPhoto;
+  /** Travel logs only: every day with an entry, oldest first. */
+  route: RouteDay[];
 };
 
 export type LogEntry = {
@@ -134,6 +150,29 @@ function firstParagraph(body: string) {
   );
 }
 
+/** The first photo in a text that this site serves itself (videos don't count). */
+function firstPhoto(slug: string, body: string): PostPhoto | undefined {
+  for (const [, alt, angled, plain] of body.matchAll(/!\[([^\]]*)\]\((?:<([^>]+)>|([^)\s]+))[^)]*\)/g)) {
+    const src = resolvePostUrl(slug, angled ?? plain);
+    if (src.startsWith('/') && !/\.(mp4|svg)$/i.test(src)) return { src, alt };
+  }
+  return undefined;
+}
+
+/** A log's entries by day: two entries on one date are one stop. */
+function routeOf(slug: string, entries: LogEntry[]): RouteDay[] {
+  const days: RouteDay[] = [];
+  for (const e of entries) {
+    const photo = firstPhoto(slug, e.body);
+    const last = days.at(-1);
+    if (last?.date === e.date) {
+      last.place ??= e.place;
+      last.photo ??= photo;
+    } else days.push({ id: e.id, date: e.date, day: e.day, place: e.place, photo });
+  }
+  return days;
+}
+
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
 function parseIndex(slug: string, raw: string) {
@@ -176,9 +215,12 @@ async function readEntries(files: PostFile[], startDate?: string): Promise<LogEn
   );
   const visible = entries.filter((e) => e.body && (!e.draft || SHOW_DRAFTS));
 
-  const start = Date.parse(startDate ?? visible[0]?.date ?? '');
+  // A `date:` line that can't be read ("late September") must not turn every
+  // day into day 1, so the first entry's own date stands in for it.
+  const written = Date.parse(startDate ?? '');
+  const start = Number.isNaN(written) ? Date.parse(visible[0]?.date ?? '') : written;
   for (const e of visible) {
-    e.day = Number.isNaN(start) ? 1 : Math.round((Date.parse(e.date) - start) / DAY_MS) + 1;
+    e.day = Math.round((Date.parse(e.date) - start) / DAY_MS) + 1;
   }
   return visible;
 }
@@ -192,12 +234,15 @@ async function load(slug: string): Promise<BlogPost | null> {
 
   const post = parseIndex(slug, await readPostText(index));
   const entries = await readEntries(files, post.date);
+  const route = routeOf(slug, entries);
   return {
     ...post,
     // A log with no intro yet is described by its latest day.
     excerpt: post.excerpt || firstParagraph(entries.at(-1)?.body ?? ''),
     entries,
-    entryCount: new Set(entries.map((e) => e.date)).size,
+    entryCount: route.length,
+    route,
+    photo: firstPhoto(slug, post.body) ?? route.find((d) => d.photo)?.photo,
     updated: entries.at(-1)?.date,
     readTime: `${Math.max(1, Math.round(words([post.body, ...entries.map((e) => e.body)].join(' ')) / 230))} min read`,
   };
@@ -241,11 +286,13 @@ export async function getPostMediaFile(slug: string, name: string) {
   return (await listPostFiles(folder)).find((f) => f.kind === 'media' && f.name === name) ?? null;
 }
 
-/** Names of every photo in a post's folder. */
-export async function getPostMedia(slug: string) {
+/** Size of every picture in a post's folder, by the address it is served at. */
+export async function getPictureSizes(slug: string): Promise<Record<string, [number, number]>> {
   const folder = await findPostFolder(slug);
-  if (!folder) return [];
-  return (await listPostFiles(folder)).filter((f) => f.kind === 'media').map((f) => f.name);
+  if (!folder) return {};
+  const media = (await listPostFiles(folder)).filter((f) => f.kind === 'media');
+  const sizes = await Promise.all(media.map(async (f) => [resolvePostUrl(slug, f.name), await pictureSize(f)] as const));
+  return Object.fromEntries(sizes.filter((s): s is [string, [number, number]] => s[1] !== null));
 }
 
 /**

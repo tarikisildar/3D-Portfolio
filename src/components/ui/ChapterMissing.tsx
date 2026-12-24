@@ -1,7 +1,8 @@
 'use client'
 
-import Link from 'next/link'
 import { useChapter } from '@/components/three/ChapterContext'
+import { PageHead } from './PageHead'
+import { EraLink } from './ProjectLink'
 
 /**
  * Shown when a section exists as a route but this chapter has no content for it.
@@ -24,12 +25,16 @@ export function ChapterMissing({ section }: { section: string }) {
 
   return (
     <section>
-      <div className="mx-auto max-w-6xl px-6 pb-20 pt-10">
-        <h1 className="u-display text-[clamp(2rem,5vw,3.25rem)]">Not written yet</h1>
-        <p className="u-lede mt-4 text-[1.0625rem] text-[var(--ink-soft)]">
-          {section} isn&apos;t part of the {chapter.city} chapter ({from}&ndash;{to ?? 'now'})
-          yet. It is in these:
-        </p>
+      <PageHead
+        title="Not written yet"
+        lede={
+          <p>
+            {section} isn&apos;t part of the {chapter.city} chapter ({from}&ndash;{to ?? 'now'}) yet. It is in
+            these:
+          </p>
+        }
+      />
+      <div className="mx-auto max-w-6xl px-6 pb-16">
 
         {/* The same city blocks the CV uses: a place you can travel to. */}
         <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -55,12 +60,9 @@ export function ChapterMissing({ section }: { section: string }) {
         </ul>
 
         <p className="mt-10 text-[0.9375rem]">
-          <Link
-            href="/"
-            className="border-b border-[var(--live)] pb-px transition-colors hover:text-[var(--live)]"
-          >
+          <EraLink href="/" className="u-link py-1">
             Back home
-          </Link>
+          </EraLink>
         </p>
       </div>
     </section>

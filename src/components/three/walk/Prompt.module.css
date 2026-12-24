@@ -1,0 +1,70 @@
+/* What E does, at the foot of the stage. */
+.place {
+  pointer-events: none;
+  position: absolute;
+  z-index: 9;
+  inset-inline: 64px;
+  /* In the row of the title block and the buttons, which leave the middle free. */
+  bottom: 18px;
+  display: flex;
+  justify-content: center;
+}
+.offer {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 18px 0 14px;
+  border: 1px solid var(--plaster);
+  background: var(--ink);
+  color: var(--plaster);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-variation-settings: "wdth" 102, "wght" 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  animation: come 200ms ease-out;
+}
+.offer kbd {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid currentColor;
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+@media (hover: none) {
+  .offer kbd {
+    display: none;
+  }
+}
+.offer:hover {
+  background: var(--live-ink);
+  color: var(--plaster);
+}
+.offer:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+}
+.offer[aria-busy="true"] {
+  opacity: 0.8;
+}
+@keyframes come {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (max-width: 1023px) {
+  .place {
+    bottom: 72px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .offer {
+    animation: none;
+  }
+}

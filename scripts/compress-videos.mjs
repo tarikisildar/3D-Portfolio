@@ -34,6 +34,12 @@
  *   --crf=28    higher is smaller and softer; 23-30 is the sensible range.
  *
  *   npm run videos -- gearshift --force --max=960
+ *
+ * Loops: the short silent clip a project page opens with (`lead.loop` in
+ * src/data/projects.ts). They are cut from the same originals by the LOOPS
+ * table below and written to public/videos/loops/<name>.mp4 and .jpg.
+ *
+ *   npm run videos -- --loops --force     # only the loops, again
  */
 
 import { spawnSync } from 'node:child_process'
@@ -62,6 +68,29 @@ const CRF = option('crf', 26)
 const AUDIO_BITRATE = '96k'
 /** Seconds in: far enough to be past a fade-in, early enough for short clips. */
 const POSTER_AT = 1
+/** Videos whose first second shows nothing yet. Doom starts on "NO SIGNAL". */
+const POSTER_AT_FOR = { doom: 26 }
+
+/**
+ * Shots to cut together: seconds in the original, and optionally the part of
+ * the picture to keep as [x, y, width, height] and a speed (0.5 is half).
+ * Every shot of a loop must come out the same size.
+ */
+const LOOPS = {
+  gearshift: {
+    from: 'gearshift3.mp4',
+    // The watch meets the shoe, shifts it to soft, and the shoe bends.
+    shots: [
+      { start: 29.6, end: 31.85, crop: [0, 110, 720, 540] },
+      { start: 32.6, end: 34.4, crop: [0, 230, 720, 540], speed: 0.7 },
+      { start: 36.3, end: 39.1, crop: [0, 330, 720, 540] },
+    ],
+    poster: 4,
+  },
+  doom: { from: 'doom.mov', shots: [{ start: 20, end: 36 }], poster: 6 },
+}
+/** A loop plays unasked, so it has to be small. */
+const LOOP_CRF = 29
 
 const VIDEO_EXT = new Set(['.mov', '.mp4', '.m4v', '.webm', '.mkv', '.avi'])
 
@@ -119,12 +148,14 @@ if (!existsSync(SRC)) {
 }
 mkdirSync(POSTERS, { recursive: true })
 
-const sources = readdirSync(SRC)
+const sources = (args.includes('--loops') ? [] : readdirSync(SRC))
   .filter((f) => VIDEO_EXT.has(extname(f).toLowerCase()))
   .filter((f) => filters.length === 0 || filters.some((q) => f.includes(q)))
   .sort()
 
-if (sources.length === 0) {
+const loops = Object.entries(LOOPS).filter(([name]) => !filters.length || filters.some((q) => name.includes(q)))
+
+if (sources.length === 0 && loops.length === 0) {
   console.log('Nothing to do.')
   process.exit(0)
 }
@@ -174,7 +205,7 @@ for (const file of sources) {
 
   run('ffmpeg', [
     '-y', '-loglevel', 'error',
-    '-ss', String(Math.min(POSTER_AT, info.duration / 2)),
+    '-ss', String(Math.min(POSTER_AT_FOR[name] ?? POSTER_AT, info.duration / 2)),
     '-i', output,
     '-frames:v', '1', '-q:v', '4',
     poster,
@@ -185,6 +216,44 @@ for (const file of sources) {
   before += inSize
   after += outSize
   console.log(`${mb(inSize)} -> ${mb(outSize)}`)
+}
+
+for (const [name, { from, shots, poster }] of loops) {
+  const input = join(SRC, from)
+  if (!existsSync(input)) continue
+  const output = join(OUT, 'loops', `${name}.mp4`)
+  if (!force && existsSync(output) && statSync(output).mtimeMs > statSync(input).mtimeMs) {
+    console.log(`  loop ${name}: up to date`)
+    continue
+  }
+  mkdirSync(join(OUT, 'loops'), { recursive: true })
+
+  const info = probe(input)
+  const cuts = shots.map(({ start, end, crop, speed = 1 }, i) => {
+    const size = crop ? { width: crop[2], height: crop[3] } : info
+    const cropped = crop ? `crop=${crop[2]}:${crop[3]}:${crop[0]}:${crop[1]},` : ''
+    return `[0:v]trim=${start}:${end},setpts=(PTS-STARTPTS)/${speed},${cropped}${scaleFilter(size)},fps=${MAX_FPS},setsar=1[s${i}]`
+  })
+  const joined = shots.map((_, i) => `[s${i}]`).join('')
+  const encode = run('ffmpeg', [
+    '-y', '-loglevel', 'error',
+    '-i', input,
+    '-filter_complex', `${cuts.join(';')};${joined}concat=n=${shots.length}:v=1:a=0[v]`,
+    '-map', '[v]', '-an',
+    '-c:v', 'libx264', '-preset', 'slow', '-crf', String(LOOP_CRF),
+    '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
+    output,
+  ])
+  if (encode.status !== 0) {
+    console.error(`  loop ${name}: failed\n${encode.stderr}`)
+    process.exitCode = 1
+    continue
+  }
+  run('ffmpeg', [
+    '-y', '-loglevel', 'error', '-ss', String(poster), '-i', output,
+    '-frames:v', '1', '-q:v', '4', output.replace(/mp4$/, 'jpg'),
+  ])
+  console.log(`  loop ${name}: ${mb(statSync(output).size)}`)
 }
 
 if (before > 0) {

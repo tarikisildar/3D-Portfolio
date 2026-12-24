@@ -1,30 +1,41 @@
-import Link from 'next/link'
+import type { Metadata } from 'next'
+import { EraLink } from '@/components/ui/ProjectLink'
+import { PageHead } from '@/components/ui/PageHead'
 
-// Header, the 3D scene and Footer all come from SiteWrapper in app/layout.tsx,
-// which wraps this page too. Scene3D already resolves any unrecognised path to
-// the 'notFound' camera shot, so this file only supplies the copy.
+export const metadata: Metadata = { title: 'Page not found' }
+
+// The stage already resolves any unrecognised path to the 'notFound' camera
+// shot; this supplies the way back.
+const SHEETS = [
+  { href: '/', name: 'Home', what: 'The room, and who lives in it' },
+  { href: '/projects', name: 'Projects', what: 'All projects, by year' },
+  { href: '/cv', name: 'CV', what: 'Jobs and degrees, city by city' },
+  { href: '/about', name: 'About', what: 'Me, off the clock included' },
+  { href: '/blog', name: 'Blog', what: 'Notes and travel logs' },
+]
+
 export default function NotFound() {
   return (
-    <div className="max-w-4xl mx-auto text-center py-20 px-4">
-      <h2 className="text-3xl font-bold mb-6">Oops! This page doesn&apos;t exist</h2>
-      <p className="text-xl text-foreground/70 mb-10">
-        The page you&apos;re looking for doesn&apos;t exist or has been moved.
-      </p>
-
-      <div className="flex flex-col sm:flex-row justify-center space-y-4 sm:space-y-0 sm:space-x-4">
-        <Link
-          href="/"
-          className="bg-primary hover:bg-primary-dark text-white px-6 py-3 rounded-full font-medium transition-colors inline-block"
-        >
-          Back to Home
-        </Link>
-        <Link
-          href="/projects"
-          className="border border-foreground/20 hover:border-primary text-foreground hover:text-primary px-6 py-3 rounded-full font-medium transition-colors inline-block"
-        >
-          View Projects
-        </Link>
-      </div>
-    </div>
+    <>
+      <PageHead
+        title="No such sheet"
+        lede="There is no page at this address. It may have moved, or the link may be missing a letter. These are the pages that exist:"
+      />
+      <nav aria-label="Pages" className="mx-auto max-w-6xl px-6 pb-14">
+        <ul>
+          {SHEETS.map((sheet) => (
+            <li key={sheet.href} className="border-b border-[var(--rule-soft)]">
+              <EraLink
+                href={sheet.href}
+                className="row-link grid gap-x-12 gap-y-0.5 py-4 sm:grid-cols-[17rem_1fr] sm:items-baseline"
+              >
+                <span className="row-link__title u-name text-[1.375rem]">{sheet.name}</span>
+                <span className="text-[0.9375rem] text-[var(--ink-soft)]">{sheet.what}</span>
+              </EraLink>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </>
   )
 }

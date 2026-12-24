@@ -20,7 +20,7 @@ This is a personal portfolio website for Tarik Isildar featuring an interactive 
   - `/about/page.tsx`: About page with bio and social links
   - `/projects/page.tsx`: Projects listing with filtering capability
   - `/projects/[slug]/page.tsx`: Individual project detail pages
-  - `/cv/page.tsx`: CV page with embedded Google Drive PDF
+  - `/cv/page.tsx`: CV page, built from src/data/cv.ts; `npm run cv-pdf` makes the downloadable PDF
   - `/blog/page.tsx`: Blog listing
   - `/blog/[slug]/page.tsx`: Individual blog post pages
 - `/src/components/`: React components
@@ -34,7 +34,7 @@ This is a personal portfolio website for Tarik Isildar featuring an interactive 
 ### Key Component Files
 - `/src/components/three/RoomScene.tsx`: Core 3D room implementation with camera positions
 - `/src/components/three/Scene3D.tsx`: Wrapper for the 3D scene
-- `/src/components/ui/ProjectCard.tsx`: Card component for projects with expansion capability
+- `/src/components/ui/ProjectDetail.tsx`: A project's page: title block, opening clip or picture, write-up
 - `/src/components/layout/SiteWrapper.tsx`: Main layout wrapper including navigation
 
 ## Special Features

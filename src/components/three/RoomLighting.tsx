@@ -39,14 +39,17 @@ export function RoomLighting({ centre, radius }: RoomLightingProps) {
 
   useEffect(() => {
     const pmrem = new THREE.PMREMGenerator(gl)
-    const target = pmrem.fromScene(new RoomEnvironment(), 0.04)
+    const environment = new RoomEnvironment()
+    const target = pmrem.fromScene(environment, 0.04)
+    // Only the finished map is needed, not the little room it was made from.
+    environment.dispose()
 
     scene.environment = target.texture
     scene.environmentIntensity = ENVIRONMENT_INTENSITY
 
     return () => {
       scene.environment = null
-      target.texture.dispose()
+      target.dispose()
       pmrem.dispose()
     }
   }, [gl, scene])
