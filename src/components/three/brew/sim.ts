@@ -483,8 +483,9 @@ export class Sim {
     const spread = Math.sqrt(Math.max(0, squares / n - mean * mean)) / mean
     const [x, y] = [mx / (sum || 1) / BED, my / (sum || 1) / BED]
     const share = inner.sum / inner.n / Math.max(1e-6, outer.sum / outer.n)
+    // Half the bed watered and the other half dry would be 0.42.
     const pour =
-      Math.hypot(x, y) > 0.2
+      Math.hypot(x, y) > 0.32
         ? Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : y < 0 ? 'back' : 'front'
         : share > 5 ? 'middle'
         : share < 0.3 ? 'edge'
