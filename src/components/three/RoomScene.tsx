@@ -36,6 +36,7 @@ import {
 } from './arrival/overview'
 import { reducedMotion } from './motion'
 import { rigState } from './rigState'
+import { useBrew } from './brew/brewStore'
 
 // Where the room sits, which model to load and any pre-Blender fallback shots
 // all come from the active chapter now — see src/data/chapters.ts. Camera shots
@@ -347,9 +348,11 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
     () => (typeof from === 'string' ? looks[from] : from && standingShot(from, room)),
     [from, looks, room]
   )
+  // Somebody making coffee needs both hands, and a closer look.
+  const { shot: brewShot } = useBrew()
   const activeShot = procrastinateMode
     ? shots.procrastinate
-    : (inside && standing) || shots[page]
+    : brewShot ?? ((inside && standing) || shots[page])
 
   // One arrival per room model: keyed on the loaded scene, not the chapter,
   // because the chapter switches a beat before its model has finished loading
@@ -417,7 +420,7 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
         holdIntro={pending !== null}
         onPlaced={setPlacedKey}
         route={route}
-        onFoot={inside && !procrastinateMode && pending === null}
+        onFoot={inside && !brewShot && !procrastinateMode && pending === null}
         visit={visits}
         room={room}
       />

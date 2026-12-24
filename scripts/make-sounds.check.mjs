@@ -19,7 +19,8 @@ import {
 } from './make-sounds.mjs'
 
 const SR = 44100
-const MAX_TOTAL_KB = 950
+/** All of them; nobody loads more than what they touch, and brew-* only with the coffee game. */
+const MAX_TOTAL_KB = 1030
 /** Sounds that ease in on purpose, and by when they must be heard (seconds). */
 const SWELLS = { curtain: 0.12, pour: 0.12, washer: 0.6 }
 let failures = 0

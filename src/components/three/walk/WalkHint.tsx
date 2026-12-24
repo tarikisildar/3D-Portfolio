@@ -17,9 +17,10 @@ const touched = () => window.matchMedia('(pointer: coarse)').matches
 
 /** How to get about, for those who have just come in. Gone with the first step. */
 export function WalkHint() {
-  const { inside } = useTour()
+  const { inside, stop } = useTour()
   const over = useSyncExternalStore(subscribe, known, () => true)
-  const show = inside && !over
+  // At the coffee corner there is something better to do in the same place.
+  const show = inside && !over && stop !== 'coffee'
   return (
     // Always there, or its first words would not be read out.
     <div role="status" className={styles.place}>

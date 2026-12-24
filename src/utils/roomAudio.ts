@@ -29,6 +29,9 @@ const LOOPS = {
   'boombox-loop': { length: 48, gain: 0.5, fade: 0.35, tape: true },
   'room-evening': { length: 20, gain: 0.6, fade: 2.5, tape: false },
   'room-day': { length: 22, gain: 0.6, fade: 2.5, tape: false },
+  'brew-grind': { length: 2, gain: 0.8, fade: 0.15, tape: false },
+  'brew-water': { length: 3, gain: 0.6, fade: 0.2, tape: false },
+  'brew-boil': { length: 3, gain: 0.5, fade: 0.4, tape: false },
 };
 
 /** One-shots and their level. The files are already matched to each other. */
@@ -54,6 +57,10 @@ const SHOTS = {
   grinder: 0.7,
   washer: 0.8,
   oven: 0.8,
+  'brew-bean': 0.5,
+  'brew-drip': 0.5,
+  'brew-set': 0.7,
+  'brew-paper': 0.7,
 };
 
 export type LoopName = keyof typeof LOOPS;
