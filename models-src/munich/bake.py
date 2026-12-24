@@ -110,6 +110,7 @@ if __name__ == "__main__":
     p.add_argument("--out", required=True)
     p.add_argument("--stats", action="store_true")
     p.add_argument("--no-bake", action="store_true")
+    p.add_argument("--keep", action="store_true", help="leave the raw halves, to try clean.c on")
     args = p.parse_args(sys.argv[sys.argv.index("--") + 1:])
     args.groups = [g for g in args.groups.split(",") if g]
     main(args)

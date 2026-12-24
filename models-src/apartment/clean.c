@@ -179,9 +179,13 @@ int main(int argc, char **argv) {
   next_ = malloc(count * sizeof(Pair));
   nextVar = malloc(count * sizeof(float));
   around = malloc(count * sizeof(float));
-  /* Close by first; then wider, trusting the cleaner colours to show edges. */
-  const float R[] = {0.025f, 0.05f, 0.10f, 0.20f}, S[] = {10.0f, 10.0f, 10.0f, 10.0f}, TOL[] = {0.10f, 0.05f, 0.04f, 0.03f};
-  for (int k = 0; k < 4; k++) {
+  /* Close by first; then wider, trusting the cleaner colours to show edges. The
+     last passes are for walls in the light of a dim lamp, where what is left
+     drifts over them like clouds. */
+  const float R[] = {0.025f, 0.05f, 0.10f, 0.20f, 0.40f, 0.80f}, S[] = {10.0f, 10.0f, 10.0f, 10.0f, 10.0f, 10.0f},
+              TOL[] = {0.10f, 0.05f, 0.04f, 0.03f, 0.02f, 0.02f};
+  const int passes = sizeof R / sizeof *R;
+  for (int k = 0; k < passes; k++) {
     /* What grain is left is measured over about twice the last reach. */
     sort_(reach = k ? 2 * R[k - 1] : 0.03f);
     for (int i = 0; i < count; i++) join_(&t[i]);

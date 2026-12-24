@@ -321,7 +321,7 @@ def fill(rgb, mask):
     return np.where(mask[..., None] > 0, rgb, up)
 
 
-def scrub(size, out, halves):
+def scrub(size, out, halves, keep=False):
     """Take the grain out along the surfaces of the room; see clean.c."""
     tool = os.path.join(tempfile.gettempdir(), "apartment-clean")
     src = os.path.join(HERE, "clean.c")
@@ -330,7 +330,7 @@ def scrub(size, out, halves):
     names = [os.path.join(out, n + ".f32") for n in ("pos", "nor", *halves, "clean")]
     subprocess.run([tool, str(size), *names], check=True)
     px = np.fromfile(names[-1], np.float32).reshape(size, size, 4)
-    for n in names[2:]:
+    for n in names[-1:] if keep else names[2:]:
         os.remove(n)
     return px
 
@@ -460,7 +460,7 @@ def bake_groups(nodes, at, a):
             lights.enable((g,))
             for seed, half in enumerate(("a", "b"), 1):
                 raw(half, "DIFFUSE", a.samples // 2, seed)
-            px = scrub(a.size, a.out, ("a", "b"))
+            px = scrub(a.size, a.out, ("a", "b"), a.keep)
             mask = (px[..., 3] > 0.5).astype(np.float32)
             clean = fill(px[..., :3], mask)
             img = bpy.data.images.new("clean_" + g, a.size, a.size, alpha=True, float_buffer=True, is_data=True)
@@ -483,7 +483,7 @@ def bake_groups(nodes, at, a):
             info["groups"][g] = {"range": encode(path[:-4] + ".png", rgb, mask), "kind": "lamp" if g in lights.LAMPS else "natural", "color": [round(x, 3) for x in col],
                                  **({"at": at[g]} if g in at else {})}
             print(f"BAKE {g} {time.time() - t:.0f}s", flush=True)
-        for n in ("pos", "nor"):
+        for n in () if a.keep else ("pos", "nor"):
             os.remove(os.path.join(a.out, n + ".f32"))
         for o in nodes.values():
             o.hide_render = False
@@ -558,6 +558,7 @@ if __name__ == "__main__":
     p.add_argument("--out", required=True)
     p.add_argument("--stats", action="store_true")
     p.add_argument("--no-bake", action="store_true")
+    p.add_argument("--keep", action="store_true", help="leave the raw halves, to try clean.c on")
     args = p.parse_args(sys.argv[sys.argv.index("--") + 1:])
     args.groups = [g for g in args.groups.split(",") if g]
     main(args)

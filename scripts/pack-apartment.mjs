@@ -48,19 +48,37 @@ for (const m of doc.getRoot().listMeshes())
   }
 console.log(`${model}.glb ${await kb(glb)}, ${Math.round(tris)} triangles, ${prims} draw calls`);
 
+/**
+ * Chrome and Firefox bring 10 bits back to 8 a little too green, by these parts
+ * of a step for red, green and blue; Safari does not. This is half way.
+ */
+const TINT = [0.35, -0.2, 0.4];
+/** A PNG in 16 bits a channel, for as many encoders as ask. */
+async function widen(png) {
+  const { data, info: raw } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const deep = new Uint16Array(data.length);
+  for (let i = 0; i < data.length; i++) {
+    // Black stays black.
+    deep[i] = data[i] && Math.min(65535, Math.round((data[i] + TINT[i % 3]) * 257));
+  }
+  return () => sharp(deep, { raw: { width: raw.width, height: raw.height, channels: 3 } }).toColourspace('rgb16');
+}
+
 const info = JSON.parse(await readFile(join(from, 'light.json'), 'utf8'));
 await Promise.all(
   Object.keys(info.groups).map(async (g) => {
     const png = join(from, `${g}.png`);
     // AVIF keeps full colour resolution, which WebP cannot: at the same size it
     // has no coloured blocks in the shade. The WebP is for browsers without it.
-    const avif = { quality: 72, chromaSubsampling: '4:4:4', effort: 5 };
+    // It holds 10 bits because in 8 a dark wall comes out in visible steps.
+    const avif = { quality: 72, bitdepth: 10, chromaSubsampling: '4:4:4', effort: 5 };
     const files = [
-      [`${g}.avif`, (i) => i.avif(avif)],
-      [`${g}-half.avif`, (i) => i.resize(info.half).avif(avif)],
+      [`${g}.avif`, (i, deep) => deep.avif(avif)],
+      [`${g}-half.avif`, (i, deep) => deep.resize(info.half).avif(avif)],
       [`${g}-half.webp`, (i) => i.resize(info.half).webp({ quality: 88, smartSubsample: true, effort: 5 })],
     ];
-    for (const [name, make] of files) await make(sharp(png).removeAlpha()).toFile(join(LIGHT, name));
+    const wide = await widen(png);
+    for (const [name, make] of files) await make(sharp(png).removeAlpha(), wide()).toFile(join(LIGHT, name));
     await rm(join(LIGHT, `${g}.webp`), { force: true });
     console.log(g.padEnd(8), (await Promise.all(files.map(([name]) => kb(join(LIGHT, name))))).join(', '));
   })
