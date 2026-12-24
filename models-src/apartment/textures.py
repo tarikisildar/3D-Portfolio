@@ -127,4 +127,5 @@ def fabric():
     save("fabric", np.repeat(np.clip(v, 0, 1)[..., None], 3, 2))
 
 
-floor(); wood(); fabric()
+if __name__ == "__main__":
+    floor(); wood(); fabric()

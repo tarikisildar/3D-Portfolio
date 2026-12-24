@@ -41,10 +41,11 @@ A new lamp is a mesh tagged `bulb_<name>` plus one line in `LAMPS` in
 
 - `public/models/rooms/apartment.glb`: `TEXCOORD_0` for textures,
   `TEXCOORD_1` for the lightmap, `COLOR_0` multiplied into the base colour.
-- `public/models/rooms/apartment/<group>.webp` and `<group>-half.webp`: baked
-  light for one group, stored as `sqrt(light / range)` per channel (so decode
-  is `texel * texel * range`, with the image read as raw, non-sRGB data).
-- `public/models/rooms/apartment/light.json`: `{ size, half, groups: { arc: {
+- `public/models/rooms/apartment/<group>.avif` and `<group>-half.avif`: baked
+  light for one group, stored as `(light / range) ^ (1 / curve)` per channel (so
+  decode is `pow(texel, curve) * range`, with the image read as raw, non-sRGB
+  data). `<group>-half.webp` is the same for browsers without AVIF.
+- `public/models/rooms/apartment/light.json`: `{ size, half, curve, groups: { arc: {
   range, kind: "lamp" | "natural", color: [r,g,b], at: [x,y,z] } } }`.
   Decoded values are light on a white surface, so in three.js use
   `lightMapIntensity = Math.PI`.

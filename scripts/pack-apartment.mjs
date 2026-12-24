@@ -1,9 +1,10 @@
 /**
  * Compresses a finished apartment bake for the site.
  *
- *   node scripts/pack-apartment.mjs <bake dir>
+ *   node scripts/pack-apartment.mjs <bake dir> [model] [light folder]
  *
- * Reads apartment.raw.glb, light.json and one PNG per light group from the
+ * Model and folder are `apartment` unless given; Munich is packed with
+ * `munich-baked munich`. Reads <model>.raw.glb, light.json and one PNG per light group from the
  * directory that models-src/apartment/bake.py wrote, and puts the result in
  * public/models/rooms/. The room is not merged further: Blender already joined
  * it into one mesh per behaviour, and the node names are what the site reads.
@@ -13,20 +14,20 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, prune, weld, meshopt, textureCompress } from '@gltf-transform/functions';
 import { MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const from = process.argv[2];
-if (!from) throw new Error('usage: node scripts/pack-apartment.mjs <bake dir>');
+const [, , from, model = 'apartment', folder = model] = process.argv;
+if (!from) throw new Error('usage: node scripts/pack-apartment.mjs <bake dir> [model] [light folder]');
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '../public/models/rooms');
-const LIGHT = join(OUT, 'apartment');
+const LIGHT = join(OUT, folder);
 await mkdir(LIGHT, { recursive: true });
 const kb = async (f) => `${((await stat(f)).size / 1024).toFixed(0)} KB`;
 
 await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
-const doc = await io.read(join(from, 'apartment.raw.glb'));
+const doc = await io.read(join(from, `${model}.raw.glb`));
 await doc.transform(
   dedup(),
   weld(),
@@ -36,7 +37,7 @@ await doc.transform(
   // atlas is accurate to half a texel, which shows as crawling seams.
   meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 15, quantizeTexcoord: 15, quantizeNormal: 8, quantizeColor: 8 })
 );
-const glb = join(OUT, 'apartment.glb');
+const glb = join(OUT, `${model}.glb`);
 await io.write(glb, doc);
 let tris = 0;
 let prims = 0;
@@ -45,17 +46,23 @@ for (const m of doc.getRoot().listMeshes())
     tris += p.getIndices().getCount() / 3;
     prims++;
   }
-console.log(`apartment.glb ${await kb(glb)}, ${Math.round(tris)} triangles, ${prims} draw calls`);
+console.log(`${model}.glb ${await kb(glb)}, ${Math.round(tris)} triangles, ${prims} draw calls`);
 
 const info = JSON.parse(await readFile(join(from, 'light.json'), 'utf8'));
 await Promise.all(
   Object.keys(info.groups).map(async (g) => {
     const png = join(from, `${g}.png`);
-    const full = join(LIGHT, `${g}.webp`);
-    const half = join(LIGHT, `${g}-half.webp`);
-    await sharp(png).removeAlpha().webp({ quality: 88, smartSubsample: true, effort: 5 }).toFile(full);
-    await sharp(png).removeAlpha().resize(info.half).webp({ quality: 88, smartSubsample: true, effort: 5 }).toFile(half);
-    console.log(`${g.padEnd(8)} ${await kb(full)}, half ${await kb(half)}`);
+    // AVIF keeps full colour resolution, which WebP cannot: at the same size it
+    // has no coloured blocks in the shade. The WebP is for browsers without it.
+    const avif = { quality: 80, chromaSubsampling: '4:4:4', effort: 5 };
+    const files = [
+      [`${g}.avif`, (i) => i.avif(avif)],
+      [`${g}-half.avif`, (i) => i.resize(info.half).avif(avif)],
+      [`${g}-half.webp`, (i) => i.resize(info.half).webp({ quality: 92, smartSubsample: true, effort: 5 })],
+    ];
+    for (const [name, make] of files) await make(sharp(png).removeAlpha()).toFile(join(LIGHT, name));
+    await rm(join(LIGHT, `${g}.webp`), { force: true });
+    console.log(g.padEnd(8), (await Promise.all(files.map(([name]) => kb(join(LIGHT, name))))).join(', '));
   })
 );
 await writeFile(join(LIGHT, 'light.json'), JSON.stringify(info) + '\n');

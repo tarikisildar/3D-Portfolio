@@ -130,6 +130,11 @@ def cull_buried(obs):
     print("BAKE buried faces removed", gone)
 
 
+def seldom_seen(c):
+    """The hallway side of the flat, by the middle of a face."""
+    return c.x > -1.32 and c.y < 0.86
+
+
 def shrink_unseen(o):
     """Undersides and the closed-off corridor get a smaller share of the map."""
     import bmesh
@@ -156,7 +161,7 @@ def shrink_unseen(o):
         k = 1.0
         if nz < -0.7 and c.z < 2.5:
             k = 0.45
-        if c.x > -1.32 and c.y < 0.86:
+        if seldom_seen(c):
             k *= 0.5
         if k < 1:
             for g in isl:
@@ -300,6 +305,8 @@ def fill(rgb, mask):
     if rgb.shape[0] <= 2:
         w = mask.sum()
         return np.where(mask[..., None] > 0, rgb, (rgb * mask[..., None]).sum((0, 1)) / max(w, 1e-6))
+    if rgb.shape[0] % 2:   # sizes that are no power of two get odd on the way
+        return fill(np.pad(rgb, ((0, 1), (0, 1), (0, 0))), np.pad(mask, ((0, 1), (0, 1))))[:-1, :-1]
     h, w = rgb.shape[0] // 2, rgb.shape[1] // 2
     m4 = mask.reshape(h, 2, w, 2)
     c4 = (rgb * mask[..., None]).reshape(h, 2, w, 2, 3)
@@ -312,8 +319,14 @@ def fill(rgb, mask):
     return np.where(mask[..., None] > 0, rgb, up)
 
 
+CURVE = 3
+
+
 def encode(path, mask):
-    """EXR to 8 bit: square root over a fixed range, dithered against banding."""
+    """EXR to 8 bit: cube root over a fixed range, dithered against banding.
+
+    By day the sun patches are a thousand times brighter than the hallway. A
+    square root left the hallway six of the 255 steps, which showed as blocks."""
     img = bpy.data.images.load(path)
     w, h = img.size
     px = np.empty(w * h * img.channels, np.float32)
@@ -321,7 +334,7 @@ def encode(path, mask):
     bpy.data.images.remove(img)
     rgb = np.maximum(px.reshape(h, w, -1)[..., :3], 0)
     top = float(np.percentile(rgb[mask > 0].max(1), 99.7))
-    v = np.sqrt(np.clip(rgb / top, 0, 1)) * 255
+    v = np.clip(rgb / top, 0, 1) ** (1 / CURVE) * 255
     noise = np.random.default_rng(1).random((h, w, 1), np.float32) - 0.5
     out = np.ones((h, w, 4), np.float32)
     out[..., :3] = np.clip(np.round(v + noise * 0.9), 0, 255) / 255
@@ -368,8 +381,13 @@ def main(a):
             p = lights.centre(obs)
             at[name] = [round(p.x, 3), round(p.z, 3), round(-p.y, 3)]
     nodes = {k: join(v, k) for k, v in groups.items()}
+    bake_groups(nodes, at, a)
+    export(nodes, foot, os.path.join(a.out, "apartment.raw.glb"))
 
-    info = {"size": a.size, "half": a.size // 2, "groups": {}}
+
+def bake_groups(nodes, at, a):
+    """Every light group in lights.GROUPS to DIR/<group>.png, and light.json."""
+    info = {"size": a.size, "half": a.size // 2, "curve": CURVE, "groups": {}}
     if not a.no_bake:
         # One object to bake: the light sees the same scene, in one pass.
         parts = []
@@ -427,10 +445,12 @@ def main(a):
         bpy.data.objects.remove(one)
     json.dump(info, open(os.path.join(a.out, "light.json"), "w"), indent=1)
 
-    export(nodes, foot, os.path.join(a.out, "apartment.raw.glb"))
+
+# Floor outlines of the bedroom and the bathroom.
+PRIVATE = ((0.88, -3.14, 4.20, 0.94), (-1.16, -3.14, 0.88, -1.45))
 
 
-def export(nodes, foot, path):
+def export(nodes, foot, path, private_rooms=PRIVATE):
     import bmesh
     # Poche: the solid tops of the walls where the section plane cuts them.
     bm = bmesh.new()
@@ -444,7 +464,7 @@ def export(nodes, foot, path):
     me.materials.append(bpy.data.materials.new("cap"))
     # The rooms nobody is shown around: only their outline, for hatching.
     bm = bmesh.new()
-    for x0, y0, x1, y1 in ((0.88, -3.14, 4.20, 0.94), (-1.16, -3.14, 0.88, -1.45)):
+    for x0, y0, x1, y1 in private_rooms:
         bm.faces.new([bm.verts.new(p) for p in ((x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0))])
     pm = bpy.data.meshes.new("private")
     bm.to_mesh(pm)
@@ -478,7 +498,7 @@ def export(nodes, foot, path):
         if o.data.uv_layers.get("UVMap"):
             o.data.uv_layers.active = o.data.uv_layers["UVMap"]
     site = list(bpy.data.collections["site"].objects)
-    select([*nodes.values(), cap, private, *site])
+    select([*nodes.values(), cap, *([private] if private_rooms else []), *site])
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_cameras=True, export_apply=False,
                               export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_extras=False,
                               export_animations=False, export_lights=False, export_yup=True, export_image_format="AUTO")
