@@ -12,7 +12,7 @@ import { arrival, useArrival } from './arrival'
 import { readsAvif } from './avif'
 import { createDownloads } from './downloads'
 import { early, sunHeight } from './early'
-import { fitCamera, floorToScreen, fovForAspect, isTall, overviewInsets } from './overview'
+import { fitCamera, floorToScreen, fovForAspect, overviewInsets, pickAngle } from './overview'
 import { drawPlan, earlyData } from './planDrawing'
 import styles from './StageSheet.module.css'
 
@@ -34,7 +34,7 @@ function onServer() {
   if (typeof window !== 'undefined') return { plan: '', script: '' }
   const data = earlyData(entrance)
   if (!data) return { plan: '', script: '' }
-  const tools = { createDownloads, fovForAspect, fitCamera, floorToScreen, overviewInsets, isTall, sunHeight, readsAvif }
+  const tools = { createDownloads, fovForAspect, fitCamera, floorToScreen, overviewInsets, pickAngle, sunHeight, readsAvif }
   const list = Object.entries(tools).map(([name, tool]) => `${name}:${tool}`)
   return {
     plan: drawPlan(entrance),

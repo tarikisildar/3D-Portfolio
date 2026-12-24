@@ -7,6 +7,7 @@ import {
   fitCamera,
   floorToScreen,
   fovForAspect,
+  anglesOf,
   overviewInsets,
   overviewPoints,
 } from './overview'
@@ -179,6 +180,7 @@ export function earlyData(chapter: Chapter): EarlyData | null {
     axes: axesFor(angle),
     heading: headingOf(angle, chapter),
   })
+  const angles = anglesOf(overview)
   const groups = ['day', 'dusk', 'night', ...Object.keys(lamps)]
   return {
     id: chapter.id,
@@ -198,8 +200,9 @@ export function earlyData(chapter: Chapter): EarlyData | null {
       })
     ),
     lamps: Object.entries(lamps).map(([id, lamp]) => [id, Boolean(lamp.evening)]),
-    wide: view(overview.wide),
-    tall: view(overview.tall),
+    wide: view(angles.wide),
+    tall: view(angles.tall),
+    short: angles.short && view(angles.short),
     points: overviewPoints(overview),
     undo: inverse(matrixFor(overview)),
     paper: PAPER.map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))) as EarlyData['paper'],

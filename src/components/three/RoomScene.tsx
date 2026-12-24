@@ -29,7 +29,8 @@ import {
   axesFor,
   fitCamera,
   fovForAspect,
-  isTall,
+  anglesOf,
+  pickAngle,
   overviewInsets,
   overviewPoints,
 } from './arrival/overview'
@@ -185,7 +186,7 @@ function overviewShot(
   height: number,
   sheet?: { left: number; bottom: number }
 ): Shot {
-  const angle = isTall(width, height) ? overview.tall : overview.wide
+  const angle = pickAngle(anglesOf(overview), width, height, overviewInsets(width))
   const axes = axesFor(angle)
   const fov = fovForAspect(angle.fov, width / height)
   const fit = fitCamera(axes, overviewPoints(overview), fov, width, height, overviewInsets(width, sheet))

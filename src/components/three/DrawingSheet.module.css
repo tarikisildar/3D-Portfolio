@@ -22,3 +22,14 @@
 [data-rising] .progress {
   display: none;
 }
+
+/* The smallest phones have no room for the sheet number beside the button of
+   the light panel. */
+@media (max-width: 389px) {
+  .number {
+    display: none;
+  }
+  .number + div {
+    border-left: 0;
+  }
+}

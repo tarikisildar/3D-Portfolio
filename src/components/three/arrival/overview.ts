@@ -6,7 +6,7 @@
  * exactly where that camera will show the walls. So there is one version, with
  * no three in it.
  *
- * `fovForAspect`, `fitCamera` and `floorToScreen` are also copied into the page
+ * `fovForAspect`, `pickAngle`, `fitCamera` and `floorToScreen` are also copied into the page
  * as text (see StageSheet.tsx) and have to stay self-contained: no imports, no
  * constants from outside the function.
  */
@@ -67,8 +67,33 @@ export function overviewPoints(overview: Overview): Vec[] {
   return points.concat(overview.reach ?? [])
 }
 
-/** A stage this narrow for its height is seen from the steeper angle. */
-export const isTall = (width: number, height: number) => width < height * 1.2
+/**
+ * The authored angles, and one more for an upright screen with little height to
+ * spare: square on, so that the long side of the floor fills the width. Rooms
+ * framed around their furniture instead of a floor area keep to `tall`.
+ */
+export function anglesOf({ wide, tall, areas }: Overview) {
+  return { wide, tall, short: areas.length ? { turn: 0, tilt: 42, fov: tall.fov } : undefined }
+}
+
+/**
+ * Which of the angles suits a stage. An upright one is seen from
+ * `tall`, unless so much of its height is covered (a phone with the browser's
+ * own bars on it) that what is left lies on its side: then from `short`.
+ *
+ * Copied into the page as text as well, see above.
+ */
+export function pickAngle<T>(
+  angles: { wide: T; tall: T; short?: T },
+  width: number,
+  height: number,
+  insets: Insets
+): T {
+  if (width >= height * 1.2) return angles.wide
+  const across = width - insets.left - insets.right
+  const down = height - insets.top - insets.bottom
+  return (across > down * 1.5 && angles.short) || angles.tall
+}
 
 /** Pixels the page chrome covers: the bar on top, the panel at the side or foot. */
 export function overviewInsets(width: number, sheet = { left: 0, bottom: 0 }): Insets {

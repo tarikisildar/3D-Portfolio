@@ -30,6 +30,7 @@ export type EarlyData = {
   lamps: [id: string, evening: boolean][]
   wide: EarlyView
   tall: EarlyView
+  short?: EarlyView
   points: Vec[]
   /** From the drawing as it is in the HTML back to metres on the floor. */
   undo: number[]
@@ -42,7 +43,12 @@ export type EarlyTools = {
   fitCamera: (axes: Axes, points: Vec[], fov: number, width: number, height: number, insets: Insets) => Fit
   floorToScreen: (axes: Axes, fit: Fit, width: number, height: number) => number[]
   overviewInsets: (width: number, sheet?: { left: number; bottom: number }) => Insets
-  isTall: (width: number, height: number) => boolean
+  pickAngle: (
+    angles: { wide: EarlyView; tall: EarlyView; short?: EarlyView },
+    width: number,
+    height: number,
+    insets: Insets
+  ) => EarlyView
   sunHeight: (time: number) => number
   readsAvif: () => Promise<boolean>
 }
@@ -182,9 +188,10 @@ export function early(data: EarlyData, tools: EarlyTools) {
     const width = root.clientWidth
     const height = root.clientHeight
     if (!width || !height) return
-    const view = tools.isTall(width, height) ? data.tall : data.wide
+    const insets = tools.overviewInsets(width)
+    const view = tools.pickAngle(data, width, height, insets)
     const fov = tools.fovForAspect(view.fov, width / height)
-    const fit = tools.fitCamera(view.axes, data.points, fov, width, height, tools.overviewInsets(width))
+    const fit = tools.fitCamera(view.axes, data.points, fov, width, height, insets)
     const a = tools.floorToScreen(view.axes, fit, width, height)
     const b = data.undo
     const m = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => {

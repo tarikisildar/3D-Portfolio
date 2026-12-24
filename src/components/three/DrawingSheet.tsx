@@ -71,7 +71,7 @@ export function DrawingSheet({ view, drawing, note }: Props) {
       </div>
 
       <dl className="sheet__block" data-visiting={place ? '' : undefined}>
-        <div className="sheet__cell sheet__cell--sheet">
+        <div className={`sheet__cell sheet__cell--sheet ${styles.number}`}>
           <dt>Sheet</dt>
           <dd className="u-figures">
             {pad(sheet)}
