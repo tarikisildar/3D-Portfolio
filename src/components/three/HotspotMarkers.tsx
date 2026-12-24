@@ -10,6 +10,7 @@ import { useChapter } from './ChapterContext'
 import { DEFAULT_CHAPTER_ID } from '@/data/chapters'
 import type { Hotspot } from './hotspots'
 import { rigState } from './rigState'
+import { tour } from './apartment/tour'
 
 /**
  * Markers on the objects in the room you can actually use.
@@ -225,6 +226,10 @@ export function HotspotMarkers({ hotspots, currentSection }: HotspotsProps) {
             start('hotspot_click', 'room_hotspot')
             return
           }
+          if (hotspot.target.kind === 'place') {
+            tour.go(hotspot.target.id)
+            return
+          }
           const href =
             chapter.id === DEFAULT_CHAPTER_ID
               ? hotspot.target.href
@@ -273,7 +278,6 @@ export function HotspotMarkers({ hotspots, currentSection }: HotspotsProps) {
 }
 
 function keyOf(hotspot: Hotspot) {
-  return hotspot.target.kind === 'procrastinate'
-    ? 'procrastinate'
-    : hotspot.target.section
+  const { target } = hotspot
+  return target.kind === 'section' ? target.section : target.kind === 'place' ? target.id : target.kind
 }

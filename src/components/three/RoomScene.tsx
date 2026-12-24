@@ -22,7 +22,7 @@ import { extractHotspots, type Hotspot } from './hotspots'
 import { HotspotMarkers } from './HotspotMarkers'
 import { setStageMoving } from './stageStatus'
 import { ApartmentRoom } from './apartment/ApartmentRoom'
-import { tour, useTour } from './apartment/tour'
+import { DESK, tour, useTour } from './apartment/tour'
 import { createRoute, planPose, roomToWorld, standingShot } from './apartment/route'
 import { arrival, useArrival } from './arrival/arrival'
 import {
@@ -37,6 +37,7 @@ import {
 import { reducedMotion } from './motion'
 import { rigState } from './rigState'
 import { useBrew } from './brew/brewStore'
+import { music } from './apartment/flatObjects'
 
 // Where the room sits, which model to load and any pre-Blender fallback shots
 // all come from the active chapter now — see src/data/chapters.ts. Camera shots
@@ -214,9 +215,9 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
   const roomRef = useRef<THREE.Group>(null)
   // Procrastinate mode is shared with the page content outside the Canvas, so
   // it lives in a context rather than in this component.
-  const { active: procrastinateMode, sequence } = useProcrastinate()
+  const { active: procrastinateMode, sequence, exit: stopVideo } = useProcrastinate()
   // Shots authored inside the room, once we have been able to read them out.
-  const [authoredShots, setAuthoredShots] = useState({})
+  const [authoredShots, setAuthoredShots] = useState<ReturnType<typeof extractShots>>({})
   const [derivedShots, setDerivedShots] = useState({})
   // World-space extent of the room, so the key light's shadow frustum can be
   // sized to it rather than to a guess.
@@ -271,6 +272,7 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
         sections: chapter.sections,
         // No screen to play on means no procrastinate marker either.
         screenPosition: chapter.videos?.length ? screenPosition : undefined,
+        places: chapter.baked?.marked,
       })
     )
 
@@ -293,6 +295,10 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
     const resolved = resolveShots(authoredShots, fallbackShots, derivedShots)
     const overview = chapter.baked?.overview
     if (!overview) return resolved
+    if (overview.passing) {
+      const tall = width < height * 1.2 ? authoredShots.home_tall : undefined
+      return tall ? { ...resolved, home: tall } : resolved
+    }
 
     const home = overviewShot(chapter, overview, width, height, sheet)
     return { ...resolved, home }
@@ -330,7 +336,7 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
     )
   }, [looks, chapter])
   // Walking round the flat ends where anything else begins.
-  const scene = [page, chapter.id, procrastinateMode, pending].join()
+  const scene = [page, chapter.id, pending].join()
   const lastScene = useRef(scene)
   useEffect(() => {
     // Not when it first appears: a link may have asked for a viewpoint.
@@ -338,6 +344,22 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
     lastScene.current = scene
     tour.leave()
   }, [scene])
+  useEffect(() => {
+    if (!procrastinateMode) return
+    tour.leave()
+    if (!chapter.baked?.looks?.[DESK]) return
+    // Music and a video at once is too much: whoever reaches for the boombox or
+    // a tape has seen enough, and stays at the desk with it.
+    let was = music.get()
+    return music.subscribe(() => {
+      const now = music.get()
+      const reached = (now.on && !was.on) || now.tape !== was.tape || now.picked !== was.picked
+      was = now
+      if (!reached) return
+      stopVideo()
+      tour.go(DESK)
+    })
+  }, [procrastinateMode, chapter, stopVideo])
 
   const route = useMemo(
     () => (chapter.baked?.plan ? createRoute(chapter.baked.plan, roomToWorld(chapter)) : undefined),
@@ -416,7 +438,7 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
         shot={activeShot}
         onMovingChange={setCameraMoving}
         intro={intro}
-        start={opening && page === 'home' ? shots.home : opening}
+        start={opening && page === 'home' && !chapter.baked?.overview?.passing ? shots.home : opening}
         holdIntro={pending !== null}
         onPlaced={setPlacedKey}
         route={route}
@@ -432,6 +454,7 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
           chapter={chapter}
           onLit={() => setLitKey(roomModel.scene.uuid)}
           interactive={!procrastinateMode && !pending}
+          watching={procrastinateMode && !pending && Boolean(chapter.baked?.looks?.[DESK])}
         />
       ) : (
         bounds && <RoomLighting centre={bounds.centre} radius={bounds.radius} />

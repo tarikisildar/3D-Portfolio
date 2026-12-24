@@ -103,9 +103,13 @@ copying coordinates, no reload loop.
 **Put the camera where a person would stand.** Munich's shots work because
 they're at eye level among the furniture, not hovering above it.
 
-Nuremberg deliberately mixes a wider, elevated `shot_home` overview with
-detail shots: the CV clipboard, the TV meme viewed from the sofa, and the
-French-balcony chairs. Keep `shot_about` at its approved dining-room angle.
+Nuremberg mixes this with detail shots: the CV clipboard, the TV meme viewed
+from the sofa, and a seat by the balcony door. Keep `shot_about` at its approved
+dining-room angle. `shot_home` is up in a corner of the living room, so that the
+room fills the screen; `shot_home_tall` is the same for phones. The plan
+seen while loading is framed by `overview` in the chapter data. To move one of
+its cameras, edit `models-src/apartment/cameras.py` and run
+`python3 models-src/apartment/place_cameras.py`; nothing has to be rendered.
 
 For Procrastinate, frame the computer with `shot_procrastinate` and name its
 separate, UV-mapped display mesh `screen_procrastinate`. The website swaps only

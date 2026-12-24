@@ -7,6 +7,9 @@ import { useSyncExternalStore } from 'react'
  * makes an address of it on request.
  */
 
+/** The place whose view is that of the videos, where one can stay after them. */
+export const DESK = 'desk'
+
 export type Stop = {
   id: string
   label: string

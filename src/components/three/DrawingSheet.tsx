@@ -102,7 +102,7 @@ export function DrawingSheet({ view, drawing, note }: Props) {
         </div>
         <div className="sheet__cell sheet__cell--wide sheet__cell--view">
           <dt>View</dt>
-          <dd>{place ?? VIEW_NAMES[view]}</dd>
+          <dd>{place ?? (view === 'home' && chapter.baked?.overview?.passing ? 'Living room' : VIEW_NAMES[view])}</dd>
         </div>
         {drawing && (
           <div className={`sheet__cell ${styles.progress}`}>

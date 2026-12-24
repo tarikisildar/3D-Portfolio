@@ -10,6 +10,7 @@ hand, so a change is an edited number and one command.
 | `living.py`, `kitchen.py`, `hall.py` | Everything in the rooms |
 | `lights.py` | Light groups: `day`, `dusk`, `night` and one per lamp |
 | `cameras.py` | The camera and marker for each section |
+| `place_cameras.py` | Puts those into the finished model, without an export |
 | `build.py` | Builds the scene and renders previews |
 | `bake.py` | Unwraps, bakes each light group, exports the model |
 | `clean.c` | Takes the grain out of the light, along the surfaces of the room |

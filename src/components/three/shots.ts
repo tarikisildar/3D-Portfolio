@@ -26,6 +26,9 @@ export type PageType =
   | 'notFound'
   | 'procrastinate'
 
+/** What a room can bring along: a shot per section, and one more of home for upright screens. */
+export type AuthoredShots = Partial<Record<PageType | 'home_tall', Shot>>
+
 /** Objects named `shot_<section>` in a room GLB become that section's shot. */
 const SHOT_PREFIX = 'shot_'
 
@@ -72,10 +75,10 @@ const SAFE_DEFAULT_SHOT: Shot = shotFromLookAt({ position: [0, 4, 8], target: [0
  * whatever transform the room group carries is baked in automatically and the
  * shots stay glued to the furniture.
  */
-export function extractShots(root: THREE.Object3D): Partial<Record<PageType, Shot>> {
+export function extractShots(root: THREE.Object3D): AuthoredShots {
   root.updateMatrixWorld(true)
 
-  const shots: Partial<Record<PageType, Shot>> = {}
+  const shots: AuthoredShots = {}
   const position = new THREE.Vector3()
   const quaternion = new THREE.Quaternion()
   const scale = new THREE.Vector3()
@@ -83,7 +86,7 @@ export function extractShots(root: THREE.Object3D): Partial<Record<PageType, Sho
   root.traverse((obj) => {
     if (!obj.name.startsWith(SHOT_PREFIX)) return
 
-    const key = obj.name.slice(SHOT_PREFIX.length) as PageType
+    const key = obj.name.slice(SHOT_PREFIX.length) as keyof AuthoredShots
     if (!key) return
 
     obj.matrixWorld.decompose(position, quaternion, scale)

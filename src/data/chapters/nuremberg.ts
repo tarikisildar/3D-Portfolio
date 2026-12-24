@@ -30,6 +30,7 @@ export const NUREMBERG: Chapter = {
       spots: { label: 'Ceiling light', sound: 'rocker', switch: { at: [-1.309, 1.08, -0.62], facing: [-1, 0, 0] } },
     },
     overview: {
+      passing: true,
       // The living room fills the frame: the wall in front of it runs out at
       // the bottom, and the far end of the kitchen at the side.
       areas: [
@@ -58,6 +59,7 @@ export const NUREMBERG: Chapter = {
       kitchen: 'Kitchen',
       coffee: 'Coffee corner',
     },
+    marked: { desk: 'Music' },
     // Just in from the hallway, with the whole living room ahead.
     walk: { x: -1.25, z: -1.05, heading: 236 },
     greets: { hall: 'hall' },

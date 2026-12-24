@@ -140,6 +140,12 @@ export type Chapter = {
      * screen, from `tall`.
      */
     overview?: {
+      /**
+       * Only seen on arrival, when the drawn plan becomes the flat. The home
+       * page then goes inside, to `shot_home`, or `shot_home_tall` on an
+       * upright screen.
+       */
+      passing?: boolean
       /** Floor areas that must be in frame. */
       areas: Rect[]
       /** Tall things the frame must clear as well, such as marker labels. */
@@ -149,6 +155,8 @@ export type Chapter = {
     }
     /** Places to look from, authored as `look_<id>` cameras, with their names. */
     looks?: Record<string, string>
+    /** Those that have a marker in the room as well, `hotspot_<id>`, and what it says. */
+    marked?: Record<string, string>
     /** Where a walk round the flat starts, in metres and degrees; otherwise at the first look. */
     walk?: { x: number; z: number; heading: number }
     /** A lamp that is lit while somebody stands there after dark, by place. */

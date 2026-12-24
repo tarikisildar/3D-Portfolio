@@ -56,9 +56,11 @@ type Props = {
   onLit: () => void
   /** Pointer input is wanted: not travelling, not watching a video. */
   interactive: boolean
+  /** A video is on: things can be used, but nothing draws attention to itself. */
+  watching: boolean
 }
 
-export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props) {
+export function ApartmentRoom({ room, maps, chapter, onLit, interactive, watching }: Props) {
   const gl = useThree((s) => s.gl)
   const scene = useThree((s) => s.scene)
   const camera = useThree((s) => s.camera)
@@ -69,9 +71,9 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
 
   const lit = useRef(onLit)
   lit.current = onLit
-  const live = useRef(interactive)
+  const live = useRef(false)
   const { on: brewing, game: brewGame } = useBrew()
-  live.current = interactive && !brewing
+  live.current = (interactive || watching) && !brewing
 
   // Animation bookkeeping, all in refs: none of it is React's business.
   const motions = useRef(new Map<string, Moving>())

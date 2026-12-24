@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Chapter, FloorPlan } from '@/data/chapters'
 import type { Shot } from '../shots'
-import type { Spot } from '../walk/ground'
+import type { Ground, Spot } from '../walk/ground'
 import { walker } from '../walk/walker'
 
 /** Walking pace is for eye level; anything higher than this flies. In metres. */
@@ -60,8 +60,8 @@ function soften(corners: Spot[]) {
 /**
  * Finds the way between two places in the flat through its doorways, so the
  * camera never passes through a wall, and round the furniture if the floor has
- * been surveyed. Returns the points in between, in world space, or null when
- * either end is above the ceiling.
+ * been surveyed. Returns the points in between, in world space, and whether the
+ * two are in different rooms, or null when either end is above the ceiling.
  */
 export function createRoute(plan: FloorPlan, toWorld: THREE.Matrix4) {
   const toRoom = toWorld.clone().invert()
@@ -85,32 +85,50 @@ export function createRoute(plan: FloorPlan, toWorld: THREE.Matrix4) {
     return null
   }
 
+  /**
+   * Where to put one's feet under a camera. One that hangs over a sofa by the
+   * wall is nearest to the floor behind that wall, so look towards the middle
+   * of its own room instead.
+   */
+  const footing = (ground: Ground, eye: Spot, room: number): Spot => {
+    const [x0, z0, x1, z1] = plan.rooms[room] ?? [eye.x, eye.z, eye.x, eye.z]
+    for (let part = 0; part < 1; part += 0.04) {
+      const at = { x: eye.x + ((x0 + x1) / 2 - eye.x) * part, z: eye.z + ((z0 + z1) / 2 - eye.z) * part }
+      const spot = ground.nearest(at, 0.12)
+      if (spot) return spot
+    }
+    return ground.nearest(eye) ?? eye
+  }
+
   return (from: THREE.Vector3, to: THREE.Vector3) => {
     const a = from.clone().applyMatrix4(toRoom)
     const b = to.clone().applyMatrix4(toRoom)
     if (a.y > CEILING || b.y > CEILING) return null
-    // Round the furniture, once it is known where that stands.
-    const ground = walker.getGround()
-    const way = ground?.path(a, b)
-    if (ground && way) {
-      const flat = Math.hypot(b.x - a.x, b.z - a.z)
-      if (flat < 0.3) return []
-      return soften([ground.nearest(a) ?? a, ...way]).map(({ x, z }) =>
-        new THREE.Vector3(x, WALKING_HEIGHT, z).applyMatrix4(toWorld)
-      )
-    }
-
     const start = roomAt(a)
     const end = roomAt(b)
+    const apart = start !== end
+    // Round the furniture, once it is known where that stands.
+    const ground = walker.getGround()
+    const footA = ground && footing(ground, a, start)
+    const way = footA && ground.path(footA, footing(ground, b, end))
+    if (ground && way) {
+      const flat = Math.hypot(b.x - a.x, b.z - a.z)
+      if (flat < 0.3) return { points: [], apart }
+      const points = soften([footA, ...way]).map(({ x, z }) =>
+        new THREE.Vector3(x, WALKING_HEIGHT, z).applyMatrix4(toWorld)
+      )
+      return { points, apart }
+    }
+
     if (start < 0 || end < 0) return null
     const doors = doorsBetween(start, end)
     if (!doors) return null
 
     if (doors.length === 0) {
-      if (a.distanceTo(b) < 1) return []
+      if (a.distanceTo(b) < 1) return { points: [], apart }
       const middle = a.clone().lerp(b, 0.5)
       middle.y = Math.min(HEADROOM, Math.max(a.y, b.y) + RISE)
-      return [middle.applyMatrix4(toWorld)]
+      return { points: [middle.applyMatrix4(toWorld)], apart }
     }
     // Straight through each opening: a point on either side of it, or the
     // curve would cut the corner of the frame.
@@ -125,6 +143,6 @@ export function createRoute(plan: FloorPlan, toWorld: THREE.Matrix4) {
       )
       room = joins[1 - side]
     }
-    return points.map((p) => p.applyMatrix4(toWorld))
+    return { points: points.map((p) => p.applyMatrix4(toWorld)), apart }
   }
 }

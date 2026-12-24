@@ -16,6 +16,8 @@ export type Hotspot = {
 export type HotspotTarget =
   | { kind: 'section'; section: PageType; href: string }
   | { kind: 'procrastinate' }
+  /** Somewhere to stand in the flat, by the id of its `look_` camera. */
+  | { kind: 'place'; id: string }
 
 const SECTION_TARGETS: Partial<Record<PageType, { href: string; label: string }>> = {
   about: { href: '/about', label: 'About me' },
@@ -37,6 +39,8 @@ type Sources = {
   sections: PageType[]
   /** World-space position of the procrastinate screen, if the room has one. */
   screenPosition?: THREE.Vector3
+  /** Places with a marker of their own, `hotspot_<id>`, and what it says. */
+  places?: Record<string, string>
 }
 
 /**
@@ -91,6 +95,11 @@ export function extractHotspots(root: THREE.Object3D, sources: Sources): Hotspot
       target: { kind: 'procrastinate' },
       label: PROCRASTINATE_LABEL,
     })
+  }
+
+  for (const [id, label] of Object.entries(sources.places ?? {})) {
+    const position = authored.get(id)
+    if (position) hotspots.push({ position, target: { kind: 'place', id }, label })
   }
 
   return hotspots

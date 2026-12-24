@@ -12,6 +12,8 @@ import { rigState } from './rigState'
 let moving = false
 const listeners = new Set<(moving: boolean) => void>()
 
+export const isStageMoving = () => moving
+
 export function setStageMoving(next: boolean) {
   if (next === moving) return
   moving = next

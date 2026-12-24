@@ -21,7 +21,7 @@ import {
   type LightState,
 } from './lightStore'
 import { berlinClock, formatMinutes, sunTimes } from './sun'
-import { tour, useTour } from './tour'
+import { DESK, tour, useTour } from './tour'
 import { linkToView } from './viewLink'
 import { visit } from './visit'
 import { useWeather, type WeatherKind } from './weather'
@@ -69,10 +69,13 @@ const useLayout = (rack: boolean) =>
     () => 'column'
   )
 
+/** The last pick the sheet has opened for. One can be made during a video, while there is no sheet. */
+let lastSeen = 0
+
 export function FlatSheet() {
   const { chapter, pending } = useChapter()
   const { lamps } = useLightStore()
-  const { inside } = useTour()
+  const { inside, stop } = useTour()
   const tapes = chapter.baked?.tapes
   const layout = useLayout(Boolean(tapes))
   // Opened on one kind of stage it stays folded on the others, where it may
@@ -86,10 +89,15 @@ export function FlatSheet() {
   // the sheet is folded, and a tape picked in the room opens the sheet at it.
   const player = usePlayer()
   const picked = usePicked()
-  const [seen, setSeen] = useState(picked)
+  const [seen, setSeen] = useState(lastSeen)
+  useEffect(() => {
+    lastSeen = picked
+  }, [picked])
   if (picked !== seen) {
     setSeen(picked)
-    setOpened((was) => ({ ...was, [layout]: true }))
+    // At the desk the tapes themselves are in view, and the sheet would lie over
+    // them; the player alone will do. On a phone it is the sheet that has it.
+    if (layout === 'dock' || stop !== DESK) setOpened((was) => ({ ...was, [layout]: true }))
     setTab('tapes')
   }
   const plan = chapter.baked?.plan
@@ -124,8 +132,10 @@ export function FlatSheet() {
   }, [open, docked, player])
 
   // Along the foot there is room for the view or for the drawer, not both.
+  const wasInside = useRef(inside)
   useEffect(() => {
-    if (inside) setOpened((was) => (was.dock ? { ...was, dock: false } : was))
+    if (inside && !wasInside.current) setOpened((was) => (was.dock ? { ...was, dock: false } : was))
+    wasInside.current = inside
   }, [inside])
 
   if (!ready) return null

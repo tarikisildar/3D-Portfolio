@@ -19,9 +19,10 @@ import { VIEW_NAMES } from './DrawingSheet'
 import { FlatSheet } from './apartment/FlatSheet'
 import { HoverLabel } from './apartment/HoverLabel'
 import { Marks } from './apartment/Marks'
-import { tour, useTour } from './apartment/tour'
+import { DESK, tour, useTour } from './apartment/tour'
 import { WalkHint } from './walk/WalkHint'
 import { BrewOffer } from './brew/BrewOffer'
+import { brew } from './brew/brewStore'
 import { useSharedModel } from './ModelContext'
 import { arrival } from './arrival/arrival'
 import { pageTypeOf } from './pages'
@@ -154,7 +155,7 @@ const controlType = { fontVariationSettings: '"wdth" 100, "wght" 550' }
  * The in-scene buttons, as ordinary DOM overlaying the canvas.
  *
  * There is always a way back from whatever the stage is showing, in the same
- * place: "Back to work" from a video, "Back to overview" from a walk round the
+ * place: "Back to work" from a video, "Back to the room" from a walk round the
  * flat, "Back home" from a section. Once you have clicked into the CV on the
  * table, the room itself offers no route back to the overview; the rail does,
  * but the rail is not where you are looking.
@@ -187,8 +188,20 @@ function StageControls({ page, ready }: { page: PageType; ready: boolean }) {
     return (
       <div className="flex gap-2">
         <button onClick={exit} className={controlClass} style={controlType}>
-          Back to work
+          Back <span className="hidden sm:inline">to work</span>
         </button>
+        {chapter.baked?.looks?.[DESK] && (
+          <button
+            onClick={() => {
+              exit()
+              tour.go(DESK)
+            }}
+            className={controlClass}
+            style={controlType}
+          >
+            Stay at the desk
+          </button>
+        )}
         <button onClick={nextVideo} className={controlClass} style={controlType}>
           Next video
         </button>
@@ -213,7 +226,7 @@ function StageControls({ page, ready }: { page: PageType; ready: boolean }) {
           }}
           className={controlClass} style={controlType} data-walk>
           <span aria-hidden className="mr-1.5">&larr;</span>
-          {page === 'home' ? 'Back to overview' : `Back to ${VIEW_NAMES[page]}`}
+          {page === 'home' ? 'Back to the room' : `Back to ${VIEW_NAMES[page]}`}
         </button>
       )}
       {!inside && page !== 'home' && (
@@ -231,6 +244,16 @@ function StageControls({ page, ready }: { page: PageType; ready: boolean }) {
           }}
           className={controlClass} style={controlType} data-walk>
           Walk around
+        </button>
+      )}
+      {/* On a phone the row is full; there it waits at the coffee corner. */}
+      {ready && !inside && page === 'home' && chapter.baked?.looks?.coffee && (
+        <button
+          onClick={() => void brew.start()}
+          className={`${controlClass} hidden sm:block`}
+          style={controlType}
+        >
+          Brew a coffee
         </button>
       )}
       {canProcrastinate && (

@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { useTour } from '../apartment/tour'
+import { isStageMoving } from '../stageStatus'
 import { brew } from './brewStore'
 import { session, type Handle } from './session'
 import type { Thing } from './sim'
@@ -77,8 +78,8 @@ export function Hud() {
       for (const [thing, node] of frames.current) {
         const at = session.place(thing)
         if (!at) continue
-        // On its way by itself: nothing to take hold of.
-        node.toggleAttribute('data-away', sim.carry > 0.04)
+        // On its way by itself, or the visitor is: nothing to take hold of.
+        node.toggleAttribute('data-away', sim.carry > 0.04 || isStageMoving())
         const w = Math.max(LEAST, at.x1 - at.x0)
         const h = Math.max(LEAST, at.y1 - at.y0)
         node.style.transform = `translate(${((at.x0 + at.x1 - w) / 2).toFixed(1)}px, ${((at.y0 + at.y1 - h) / 2).toFixed(1)}px)`

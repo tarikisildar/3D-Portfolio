@@ -57,6 +57,10 @@ const STAGE_DAMPING = 7
 /** Moves on foot take longer than flights: it is indoors. */
 const WALK_SECONDS_PER_UNIT = 0.3
 const MAX_WALK = 4.4
+/** Seconds a turn of the head takes per radian, however short the way. */
+const SECONDS_PER_RADIAN = 1.1
+/** Room a camera needs on either side to go straight, in world units. */
+const ELBOWS = 0.28
 /** World units of climb beyond which a move is between overview and inside. */
 const DIVE_HEIGHT = 3
 const DIVE_SECONDS = 2.6
@@ -72,7 +76,32 @@ const RISE_FIRST = 0.55
 const DIVE_FOCUS = 3
 
 const WORLD_UP = new THREE.Vector3(0, 1, 0)
-const _facing = new THREE.Quaternion()
+const _angles = new THREE.Euler()
+const _from = new THREE.Vector3()
+const _aside = new THREE.Vector3()
+const _probe = new THREE.Raycaster()
+
+/** The way round from one heading to another, the shorter one. */
+const wrap = (angle: number) => angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI))
+const anglesOf = (q: THREE.Quaternion) => {
+  const { x, y, z } = new THREE.Euler().setFromQuaternion(q, 'YXZ')
+  return { tilt: x, heading: y, roll: z }
+}
+
+/** Whether a camera can go straight from one place to another without brushing past anything. */
+function isClear(scene: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3) {
+  const direction = b.clone().sub(a)
+  const length = direction.length()
+  direction.divideScalar(length)
+  _aside.crossVectors(direction, WORLD_UP).setLength(ELBOWS)
+  // The ends may be close to a wall: somebody chose to put the camera there.
+  const margin = Math.min(ELBOWS * 2.5, length / 3)
+  return [0, -1, 1].every((side) => {
+    _probe.set(_from.copy(a).addScaledVector(_aside, side).addScaledVector(direction, side ? margin : 0), direction)
+    _probe.far = side ? length - 2 * margin : length
+    return !_probe.intersectObjects(scene.children, true).some(({ object }) => (object as THREE.Mesh).isMesh)
+  })
+}
 
 /**
  * Arrival: each time a room is put in place, the camera starts high over it,
@@ -168,10 +197,11 @@ type CameraRigProps = {
    */
   onPlaced?: (key: string) => void
   /**
-   * Points to walk through between two places at eye level, or null to fly as
-   * usual. A room with a ceiling cannot be crossed over the top of its walls.
+   * Points to walk through between two places at eye level, and whether they
+   * are in different rooms, or null to fly as usual. A room with a ceiling
+   * cannot be crossed over the top of its walls.
    */
-  route?: (from: THREE.Vector3, to: THREE.Vector3) => THREE.Vector3[] | null
+  route?: (from: THREE.Vector3, to: THREE.Vector3) => { points: THREE.Vector3[]; apart: boolean } | null
   /** Set while inside: once in the shot the visitor walks on from there. */
   onFoot?: boolean
   /** Counts the times a shot was asked for, as one may walk off and want it again. */
@@ -185,8 +215,9 @@ type CameraRigProps = {
  *
  * Two things this does that the previous implementation did not:
  *
- *  - Slerps rotation instead of lerping a look-at point, so turns happen at a
- *    constant angular rate rather than whipping through the middle.
+ *  - Turns by heading and tilt instead of lerping a look-at point, so turns
+ *    happen at a constant angular rate rather than whipping through the middle,
+ *    and the horizon stays level on the way.
  *  - Lifts long moves into a vertical arc. Rooms are modelled dollhouse-style
  *    with half-height walls, so a straight line between two shots on opposite
  *    sides of an apartment would plough through the furniture and the dividing
@@ -241,8 +272,10 @@ export function CameraRig({
    * the way, as `introLook` does for the arrival. Null for any other move.
    */
   const dive = useRef<{ from: THREE.Vector3; to: THREE.Vector3; down: boolean } | null>(null)
-  /** How much a move on foot turns to face its own direction, 0..1. */
-  const glance = useRef(0)
+  /** Whether a move on foot turns to face its own direction. */
+  const glance = useRef(false)
+  /** Where the turn of a move starts and how far it goes. */
+  const turn = useRef({ from: anglesOf(new THREE.Quaternion()), by: anglesOf(new THREE.Quaternion()) })
   /** What the last move was for. */
   const errand = useRef({ onFoot: false, visit: 0 })
   const foot = useRef({ onFoot, room })
@@ -447,6 +480,12 @@ export function CameraRig({
     landing.current = false
 
     const distance = from.current.position.distanceTo(shot.position)
+    const start = anglesOf(from.current.quaternion)
+    const end = anglesOf(shot.quaternion)
+    turn.current = {
+      from: start,
+      by: { tilt: end.tilt - start.tilt, heading: wrap(end.heading - start.heading), roll: wrap(end.roll - start.roll) },
+    }
 
     // Arc on ground-plane travel only: a purely vertical reframe needs no lift.
     const horizontal = Math.hypot(
@@ -469,14 +508,22 @@ export function CameraRig({
       MAX_DURATION
     )
     dive.current = null
-    const steps = distance > 0.01 ? route?.(from.current.position, shot.position) : null
+    const way = distance > 0.01 ? route?.(from.current.position, shot.position) : null
+    // At eye level most of the furniture is below, so within a room there is
+    // rarely a reason to go round it.
+    const steps = way && (!way.apart && isClear(scene, from.current.position, shot.position) ? [] : way.points)
     walk.current = steps
       ? new THREE.CatmullRomCurve3([from.current.position.clone(), ...steps, shot.position.clone()], false, 'centripetal')
       : null
     if (walk.current) {
-      duration.current = THREE.MathUtils.clamp(walk.current.getLength() * WALK_SECONDS_PER_UNIT + 0.9, 1.4, MAX_WALK)
-      // Around a corner you look where you are going; across a room you do not.
-      glance.current = walk.current.getLength() > distance * 1.12 ? 1 : 0
+      const turning = Math.abs(turn.current.by.heading) * SECONDS_PER_RADIAN + 0.7
+      duration.current = THREE.MathUtils.clamp(
+        Math.max(walk.current.getLength() * WALK_SECONDS_PER_UNIT + 0.9, turning),
+        1.4,
+        MAX_WALK
+      )
+      // Through a door you look where you are going; across a room you do not.
+      glance.current = Boolean(way?.apart)
     } else if (route && from.current.quaternion.angleTo(shot.quaternion) < REFRAME_TURN) {
       apexY.current = null
       duration.current = REFRAME_SECONDS
@@ -502,7 +549,7 @@ export function CameraRig({
     animating.current = true
     notify.current?.(true)
     invalidate()
-  }, [shot, immediate, invalidate, aspect, intro, opening, holdIntro, route, onFoot, visit])
+  }, [shot, immediate, invalidate, aspect, intro, opening, holdIntro, route, onFoot, visit, scene])
 
   // Make sure the render loop is not left pinned open if we unmount mid-move.
   useEffect(
@@ -607,17 +654,19 @@ export function CameraRig({
         pose.quaternion.slerp(quaternion, 1 - THREE.MathUtils.smoothstep(raw, 0, 0.3))
         pose.quaternion.slerp(target.quaternion, THREE.MathUtils.smoothstep(raw, 0.7, 1))
       } else {
-        pose.quaternion.slerpQuaternions(from.current.quaternion, target.quaternion, t)
-        if (walk.current && glance.current > 0) {
+        const { from: start, by } = turn.current
+        let heading = start.heading + by.heading * t
+        let tilt = start.tilt + by.tilt * t
+        if (walk.current && glance.current) {
           const ahead = walk.current.getPointAt(Math.min(1, t + 0.12), scratchMid.current)
           const behind = walk.current.getPointAt(Math.max(0, Math.min(1, t + 0.12) - 0.12), scratchPos.current)
-          const heading = _facing.setFromRotationMatrix(
-            scratchLook.current.lookAt(behind, ahead, WORLD_UP)
-          )
+          ahead.sub(behind)
           const amount =
             THREE.MathUtils.smootherstep(t, 0, 0.35) * (1 - THREE.MathUtils.smootherstep(t, 0.5, 0.95))
-          pose.quaternion.slerp(heading, amount * glance.current)
+          heading += wrap(Math.atan2(-ahead.x, -ahead.z) - heading) * amount
+          tilt *= 1 - amount
         }
+        pose.quaternion.setFromEuler(_angles.set(tilt, heading, start.roll + by.roll * t, 'YXZ'))
       }
       pose.fov = from.current.fov + (target.fov - from.current.fov) * t
 
