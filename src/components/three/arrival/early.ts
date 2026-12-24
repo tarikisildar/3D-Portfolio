@@ -20,6 +20,8 @@ export type EarlyData = {
   id: string
   /** Rooms of the other chapters, for links that open one of them. */
   others: Record<string, File | null>
+  /** Which way their overviews look, for the north point. */
+  headings: Record<string, { wide: number; tall: number; short?: number } | null>
   /** Those of them that follow the time of day. */
   baked: string[]
   model: File
@@ -43,12 +45,7 @@ export type EarlyTools = {
   fitCamera: (axes: Axes, points: Vec[], fov: number, width: number, height: number, insets: Insets) => Fit
   floorToScreen: (axes: Axes, fit: Fit, width: number, height: number) => number[]
   overviewInsets: (width: number, sheet?: { left: number; bottom: number }) => Insets
-  pickAngle: (
-    angles: { wide: EarlyView; tall: EarlyView; short?: EarlyView },
-    width: number,
-    height: number,
-    insets: Insets
-  ) => EarlyView
+  pickAngle: <T>(angles: { wide: T; tall: T; short?: T }, width: number, height: number, insets: Insets) => T
   sunHeight: (time: number) => number
   readsAvif: () => Promise<boolean>
 }
@@ -146,6 +143,9 @@ export function early(data: EarlyData, tools: EarlyTools) {
   if (elsewhere) {
     // Another place: the page turns to it as soon as React is there.
     root.setAttribute('data-era', elsewhere)
+    // Until then these two would tell the story of the wrong one; globals.css
+    // keeps them back.
+    if (/^\/(about\/?)?$/.test(location.pathname)) root.setAttribute('data-era-page', '')
     const room = data.others[elsewhere]
     if (room) get(room, true)
   } else if ('WebGL2RenderingContext' in window) {
@@ -212,7 +212,9 @@ export function early(data: EarlyData, tools: EarlyTools) {
       )
     }
     svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height)
-    root.style.setProperty('--sheet-heading', -view.heading + 'deg')
+    const turned = elsewhere ? data.headings[elsewhere] : null
+    const heading = turned ? tools.pickAngle(turned, width, height, insets) : elsewhere ? 0 : view.heading
+    root.style.setProperty('--sheet-heading', -heading + 'deg')
   }
   place()
   // The window can change, and so can the height the page gives the stage.

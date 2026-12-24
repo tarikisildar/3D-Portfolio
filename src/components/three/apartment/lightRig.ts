@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { naturalWeights, smooth } from './daylight'
+import { naturalWeights, nightfall } from './daylight'
 import { elevationAt, isLampOn, lightStore, minutesIn, type LightState } from './lightStore'
 import type { LightGroup, Lightmaps } from './lightmaps'
 
@@ -256,7 +256,7 @@ export class LightRig {
         if (w > 0.001 && !this.maps.isLoaded(group.id)) void this.request([group.id])
         group.weight.setRGB(w, w, w)
       }
-      this.night = 1 - smooth(-7, 3, elevation)
+      this.night = nightfall(elevation)
     }
     return moving
   }

@@ -59,6 +59,8 @@ export function createRoomUniforms(rooms: Rect[], extent: Rect) {
     /** Light level at which a surface reflects the room in full. */
     uLit: { value: 0.05 },
     uTime: { value: 0 },
+    /** Turns a width in drawn pixels into one that is the same at 1.5 and 2 to a point. */
+    uGrain: { value: 1 },
   }
 }
 export type RoomUniforms = ReturnType<typeof createRoomUniforms>
@@ -76,7 +78,7 @@ type Options = {
   lightMap?: THREE.Texture
   packed?: boolean
   /** Clip at the section plane, and draw what the cut exposes in ink. */
-  cut?: boolean
+  cut?: 'clip' | 'fade'
   /** Light for unbaked surfaces: the room's average, or the sky. */
   flat?: 'uFlat' | 'uSky'
   /** Even glow over the whole surface. */
@@ -87,9 +89,32 @@ type Options = {
   cones?: ConeUniforms
 }
 
-const CUT = /* glsl */ `
-  if (vRoom.y > uCut) discard;
+/**
+ * The section plane. Left to the fragment shader the cut is decided once per
+ * pixel, which no amount of multisampling can smooth, and it is the first edge
+ * anybody sees. So the triangles themselves are cut where the graphics card
+ * can do that, a hair above the cap so that no gap shows between the two.
+ * Elsewhere the last pixel fades out over the samples it has.
+ */
+const CLIP = 'gl_ClipDistance[0] = uCut + 0.0006 - vRoom.y;'
+const CUT_FADE = /* glsl */ `
+  diffuseColor.a = clamp((uCut - vRoom.y) / max(fwidth(vRoom.y), 1e-5) + 0.5, 0.0, 1.0);
+  if (diffuseColor.a <= 0.0) discard;
 `
+
+const CLIP_DISTANCE0 = 0x3000
+/** Whether triangles can be cut on this graphics card. */
+export const canClip = (gl: THREE.WebGLRenderer) => gl.extensions.has('WEBGL_clip_cull_distance')
+/**
+ * Clipping is switched on per mesh: while it is, a shader that does not say
+ * where to cut would be cut anywhere.
+ */
+export function clipWhileDrawn(mesh: THREE.Mesh, material: THREE.Material) {
+  mesh.onBeforeRender = (gl, _scene, _camera, _geometry, drawn) => {
+    if (drawn === material) gl.state.enable(CLIP_DISTANCE0)
+  }
+  mesh.onAfterRender = (gl) => gl.state.disable(CLIP_DISTANCE0)
+}
 
 /**
  * Frames and doors are hollow boxes. Seen from above, a cut one shows the
@@ -100,7 +125,7 @@ const CUT = /* glsl */ `
 const CUT_INK = /* glsl */ `
   #ifdef DOUBLE_SIDED
     if (!gl_FrontFacing && uCut - vRoom.y < 0.09) {
-      gl_FragColor = vec4(uInk, 1.0);
+      gl_FragColor = vec4(uInk, diffuseColor.a);
       #include <colorspace_fragment>
       return;
     }
@@ -203,6 +228,17 @@ export function createMaterial(
     // Lamp light over wide plain walls bands without it.
     dithering: true,
   })
+  if (cut === 'clip') Object.assign(material, { extensions: { clipCullDistance: true } })
+  else if (cut) {
+    material.alphaToCoverage = true
+    // The alpha only says how many samples to take. Kept in the picture, it
+    // would let the page behind shine through.
+    material.blending = THREE.CustomBlending
+    material.blendSrc = THREE.OneFactor
+    material.blendDst = THREE.ZeroFactor
+    material.blendSrcAlpha = THREE.ZeroFactor
+    material.blendDstAlpha = THREE.OneFactor
+  }
   // Ours happens in the shader; this keeps three's out of it.
   material.toneMapped = false
 
@@ -210,11 +246,15 @@ export function createMaterial(
     Object.assign(shader.uniforms, shared, glow, shade, cones)
 
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${ROOM_VERTEX_PARS}`)
+      .replace(
+        '#include <common>',
+        `#include <common>\n${ROOM_VERTEX_PARS}${cut === 'clip' ? 'uniform float uCut;' : ''}`
+      )
       .replace(
         '#include <project_vertex>',
         `#include <project_vertex>
-        vRoom = (uRoomInverse * modelMatrix * vec4(transformed, 1.0)).xyz;`
+        vRoom = (uRoomInverse * modelMatrix * vec4(transformed, 1.0)).xyz;
+        ${cut === 'clip' ? CLIP : ''}`
       )
 
     shader.fragmentShader = shader.fragmentShader
@@ -246,7 +286,7 @@ export function createMaterial(
       .replace('#include <map_fragment>', cones ? CONES : '#include <map_fragment>')
       .replace(
         '#include <clipping_planes_fragment>',
-        cut ? `${CUT}\n${material.map ? '' : CUT_INK}` : ''
+        cut ? `${cut === 'fade' ? CUT_FADE : ''}\n${material.map ? '' : CUT_INK}` : ''
       )
       .replace(
         '#include <lights_fragment_maps>',
@@ -348,12 +388,13 @@ export function createCap(shared: RoomUniforms, quiet = false) {
       uniform vec4 uPrivate[2];
       uniform float uWash;
       uniform float uWashSpread;
+      uniform float uGrain;
 
       float lines(float spacing, float halfWidth, float fadeFrom, float fadeTo) {
         float d = (vRoom.x + vRoom.z) / spacing;
         float width = max(fwidth(d), 1e-4);
         float line = 1.0 - smoothstep(halfWidth, halfWidth + width, abs(fract(d) - 0.5));
-        return line * (1.0 - smoothstep(fadeFrom, fadeTo, width));
+        return line * (1.0 - smoothstep(fadeFrom, fadeTo, width * uGrain));
       }
       #ifdef QUIET
         /** Distance into a rectangle, negative inside. */

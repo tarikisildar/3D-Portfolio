@@ -60,10 +60,21 @@ export function DrawingSheet({ view, drawing, note }: Props) {
 
       <div className="sheet__north">
         <svg viewBox="0 0 40 40" width="40" height="40">
-          <circle cx="20" cy="20" r="15" fill="none" stroke="currentColor" strokeWidth="1" />
+          {/* On paper of its own: a wall can be as dark as the ink. */}
+          <circle cx="20" cy="20" r="15" fill="var(--veil-strong)" stroke="currentColor" strokeWidth="1" />
           <g className="sheet__needle">
             <path d="M20 7 L25 24 L20 21 L15 24 Z" fill="currentColor" />
-            <text x="20" y="4.5" textAnchor="middle" fontSize="6.5" fill="currentColor">
+            <text
+              x="20"
+              y="4.5"
+              textAnchor="middle"
+              fontSize="6.5"
+              fill="currentColor"
+              stroke="var(--plaster)"
+              strokeWidth="2.5"
+              strokeLinejoin="round"
+              paintOrder="stroke"
+            >
               N
             </text>
           </g>

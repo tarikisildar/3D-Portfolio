@@ -78,7 +78,13 @@ export function StageSheet({ children }: { children: ReactNode }) {
 
   const atEntrance = chapter.id === entrance.id
   useEffect(() => {
-    root.current?.removeAttribute('data-era')
+    const stage = root.current
+    // Asked for by the address, and here now. The first time round it is still
+    // the place this page was made for.
+    if (stage?.dataset.era === chapter.id) {
+      stage.removeAttribute('data-era')
+      stage.removeAttribute('data-era-page')
+    }
     // Nothing on its way to wait for.
     if (!chapter.model) arrival.end()
   }, [chapter])

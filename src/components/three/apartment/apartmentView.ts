@@ -2,6 +2,8 @@ import * as THREE from 'three'
 import type { Lightmaps } from './lightmaps'
 import type { LightRig } from './lightRig'
 import {
+  canClip,
+  clipWhileDrawn,
   createCap,
   createCaptureMaterial,
   createMaterial,
@@ -315,6 +317,12 @@ export class ApartmentView {
       if (name === 'cut_cap') {
         mesh.material = reuse('cap', () => createCap(u))
         this.caps.push({ mesh, baseY: mesh.position.y })
+        // The picture gets sharper when it comes to rest (Sharpness.tsx), and
+        // the hatching must not appear or vanish with that.
+        mesh.onBeforeRender = (gl) => {
+          const ratio = gl.getPixelRatio()
+          u.uGrain.value = ratio > 1 ? ratio / 2 : 1
+        }
       } else if (name === 'private') {
         mesh.material = reuse('private', () => createCap(u, true))
         this.plan.push(mesh)
@@ -383,7 +391,8 @@ export class ApartmentView {
           this.disposables.push(mesh.material as THREE.Material)
         } else {
           // The medals hang on a wall that gets cut, so they go with it.
-          const cut = name === 'cut' || (part?.[1] === 'object' && boxOf(mesh).max.y > 1.6)
+          const isCut = name === 'cut' || (part?.[1] === 'object' && boxOf(mesh).max.y > 1.6)
+          const cut = isCut ? (canClip(this.gl) ? 'clip' : 'fade') : undefined
           const flat = name === 'outside' ? 'uSky' : 'uFlat'
           if (name === 'ceiling') source.side = THREE.FrontSide
           const cones =
@@ -393,6 +402,7 @@ export class ApartmentView {
           mesh.material = reuse(`${cut}|${flat}|${Boolean(cones)}`, () =>
             createMaterial(source, u, { lightMap, packed, cut, flat, cones }, hasColor)
           )
+          if (cut === 'clip') clipWhileDrawn(mesh, mesh.material as THREE.Material)
           if (part?.[1] === 'object') target('object', part[2], boxOf(mesh), node)
         }
       }

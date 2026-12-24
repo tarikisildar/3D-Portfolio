@@ -3,6 +3,7 @@
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { arrival } from './arrival/arrival'
 
 const forward = new THREE.Vector3()
 
@@ -17,6 +18,9 @@ export function SheetHeading() {
   const last = useRef<number | null>(null)
 
   useFrame(({ camera }) => {
+    // Before there is a room the camera stands nowhere in particular; the
+    // script in the page has set the needle for the view that is coming.
+    if (arrival.get().phase === 'drawing' || arrival.get().phase === 'plan') return
     camera.getWorldDirection(forward)
     // Looking straight down there is no meaningful horizontal heading; keep
     // the previous one rather than letting the needle spin.

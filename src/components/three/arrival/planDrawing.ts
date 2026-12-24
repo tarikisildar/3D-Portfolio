@@ -187,6 +187,21 @@ export function earlyData(chapter: Chapter): EarlyData | null {
     others: Object.fromEntries(
       chapters.filter((c) => c.id !== chapter.id).map((c) => [c.id, c.model ? room(c.model) : null])
     ),
+    headings: Object.fromEntries(
+      chapters.map((c) => {
+        const angles = c.baked?.overview && anglesOf(c.baked.overview)
+        return [
+          c.id,
+          angles
+            ? {
+                wide: headingOf(angles.wide, c),
+                tall: headingOf(angles.tall, c),
+                short: angles.short && headingOf(angles.short, c),
+              }
+            : null,
+        ]
+      })
+    ),
     baked: chapters.filter((c) => c.baked).map((c) => c.id),
     model: room(model),
     light: pair(roomFile(`${light}light.json`)),

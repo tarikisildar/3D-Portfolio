@@ -13,6 +13,7 @@ import { TravelSound } from './TravelSound'
 import { setStageHeight } from './stageStatus'
 import { useChapter } from './ChapterContext'
 import { SheetHeading } from './SheetHeading'
+import { Sharpness, currentPixelRatio } from './Sharpness'
 import { DEFAULT_CHAPTER_ID } from '@/data/chapters'
 import { VIEW_NAMES } from './DrawingSheet'
 import { FlatSheet } from './apartment/FlatSheet'
@@ -82,7 +83,7 @@ export default function Scene3D() {
       {/* CRITICAL: No key prop here - we want the Canvas to persist between route changes */}
       <Canvas
         shadows
-        dpr={[1, 1.5]} // Reduced to save memory
+        dpr={currentPixelRatio()}
         // The room is static the overwhelming majority of the time, so the loop
         // idles on "demand" and only runs while RoomScene reports something
         // moving. Driving this as a prop (rather than calling setFrameloop
@@ -110,6 +111,7 @@ export default function Scene3D() {
           <RoomScene page={currentPage} onBusyChange={setBusy} />
         </Suspense>
         <SheetHeading />
+        <Sharpness />
       </Canvas>
       </StageFallback>
       </div>

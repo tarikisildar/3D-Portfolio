@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback } from 'react'
-import { useRouter } from 'next/navigation'
+import { useCallback, useEffect, type MouseEvent } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
 import { reducedMotion } from './motion'
 
 /**
@@ -103,6 +103,9 @@ const remember = (top: number | undefined) =>
 /** The sequence under way, if any. */
 let current: Impatience | null = null
 
+/** The page a plain link was clicked for, which is to open at its top. */
+let headedFor: string | null = null
+
 async function restore(top: number) {
   const visitor = (current = impatience())
   const start = performance.now()
@@ -122,6 +125,7 @@ async function restore(top: number) {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('popstate', (event) => {
+    headedFor = null
     if (current) {
       current.gone = true
       current.stop()
@@ -133,6 +137,42 @@ if (typeof window !== 'undefined') {
     remember(undefined)
     void restore(top)
   })
+}
+
+/**
+ * For the links that are always there, to go with `scroll={false}`: they open a
+ * page at its top, and the page you are on goes back to it. Next leaves the
+ * scroll position alone as long as any of the new page is on screen, which
+ * behind a stage of its own it nearly always is.
+ */
+export function useTopOfPage() {
+  const pathname = usePathname()
+  // Once the address has changed, so the browser has noted the old position
+  // for Back.
+  useEffect(() => {
+    if (headedFor !== pathname) return
+    headedFor = null
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [pathname])
+
+  return useCallback(
+    (event: MouseEvent<HTMLAnchorElement>) => {
+      // Opened somewhere else, this page stays as it is.
+      if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      if (current) {
+        current.gone = true
+        current.stop()
+        current = null
+      }
+      const target = new URL(event.currentTarget.href).pathname
+      if (target !== pathname) headedFor = target
+      else {
+        headedFor = null
+        window.scrollTo({ top: 0, behavior: reducedMotion() ? 'instant' : 'smooth' })
+      }
+    },
+    [pathname]
+  )
 }
 
 export function useStageNavigation() {

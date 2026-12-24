@@ -34,6 +34,11 @@ export function darkness(elevation: number) {
   return 1 - smooth(-6, 4, elevation)
 }
 
+/** 0 while the stage is drawn on day paper, 1 once it is the night sheet. */
+export function nightfall(elevation: number) {
+  return 1 - smooth(-7, 3, elevation)
+}
+
 export type TimePreset = 'day' | 'dusk' | 'night'
 export type Phase = 'Day' | 'Dawn' | 'Dusk' | 'Night'
 

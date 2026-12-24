@@ -59,6 +59,12 @@ const MAX_WALK = 4.4
 /** World units of climb beyond which a move is between overview and inside. */
 const DIVE_HEIGHT = 3
 const DIVE_SECONDS = 2.6
+/**
+ * Stepping back or closer without turning, as when the panel opens beside the
+ * overview: only making room, so it is over quickly.
+ */
+const REFRAME_SECONDS = 1.1
+const REFRAME_TURN = 0.12
 /** On a cold load, how long the walls rise before the camera sets off. */
 const RISE_FIRST = 0.55
 /** How far ahead the camera's attention is when standing in the room. */
@@ -453,6 +459,9 @@ export function CameraRig({
       duration.current = THREE.MathUtils.clamp(walk.current.getLength() * WALK_SECONDS_PER_UNIT + 0.9, 1.4, MAX_WALK)
       // Around a corner you look where you are going; across a room you do not.
       glance.current = steps && steps.length > 1 ? 1 : 0
+    } else if (route && from.current.quaternion.angleTo(shot.quaternion) < REFRAME_TURN) {
+      apexY.current = null
+      duration.current = REFRAME_SECONDS
     } else if (route && Math.abs(from.current.position.y - shot.position.y) > DIVE_HEIGHT) {
       const high = from.current.position.y > shot.position.y
       // From above, what is in view is where the line of sight meets the

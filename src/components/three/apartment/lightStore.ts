@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { darkness, type TimePreset } from './daylight'
+import { darkness, nightfall, type TimePreset } from './daylight'
 import { atBerlinMinutes, berlinClock, sunElevation, sunTimes } from './sun'
 
 /**
@@ -50,9 +50,12 @@ let state: LightState = {
   dark: false,
 }
 const listeners = new Set<() => void>()
+let steered: boolean | null = null
 
 /** Milliseconds a played day takes. */
 const DAY_PLAYS_FOR = 15_000
+/** How much of night it takes for the sheet to count as dark. */
+export const DARK_FROM = 0.62
 /** Darkness from which a lamp greets whoever comes by. */
 const GREETING_FROM = 0.3
 
@@ -71,7 +74,12 @@ export const lightStore = {
   },
   setLamps: (lamps: LampInfo[]) => set({ lamps }),
   setDark(dark: boolean) {
-    if (dark !== state.dark) set({ dark })
+    if (steered === null && dark !== state.dark) set({ dark })
+  },
+  /** On the way between two rooms the map decides; null hands it back to them. */
+  steerDark(dark: boolean | null) {
+    steered = dark
+    if (dark !== null && dark !== state.dark) set({ dark })
   },
   tick: () => set({ now: new Date() }),
   choose: (minutes: number | null, scrubbing = false) =>
@@ -126,6 +134,11 @@ export function minutesIn(s: LightState) {
 
 export function elevationAt(s: LightState, minutes: number) {
   return sunElevation(atBerlinMinutes(s.now, minutes))
+}
+
+/** Whether a room is shown on the night sheet at the time it is. */
+export function isDark(s: LightState) {
+  return nightfall(elevationAt(s, minutesIn(s))) > DARK_FROM
 }
 
 export function isLampOn(s: LightState, id: string) {

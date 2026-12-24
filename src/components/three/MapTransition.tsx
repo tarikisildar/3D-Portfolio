@@ -5,6 +5,7 @@ import { useChapter } from './ChapterContext'
 import { useSharedModel } from './ModelContext'
 import { arrival } from './arrival/arrival'
 import { reducedMotion } from './motion'
+import { isDark, lightStore } from './apartment/lightStore'
 import { countries } from '@/data/map-geometry'
 import type { Chapter } from '@/data/chapters'
 
@@ -56,6 +57,9 @@ const PHASE = {
   lift: 0.86,
 }
 
+/** Where the light changes, if it is not the same at both ends. */
+const HALFWAY = (PHASE.wide + PHASE.arrived) / 2
+
 /** Half-height of the view when hugging a single city, in Mercator units. */
 const CLOSE_SPAN = 26
 /**
@@ -74,6 +78,32 @@ const ROUTE_PADDING = 155
  * range below, with a little air.
  */
 const LABEL_CLEARANCE = 46
+
+/** The map by day and after dark; under way it turns from one into the other. */
+const COLOURS = {
+  sea: ['#dbe4e0', '#1c232b'],
+  land: ['#e7dac4', '#2a323a'],
+  home: ['#f2e3cb', '#3a444d'],
+  border: ['#b9a68c', '#59636c'],
+  railBed: ['#5c4632', '#d8c7ab'],
+  rail: ['#f2e3cb', '#2b333b'],
+  flight: ['#8c6a4f', '#d8b78f'],
+  halo: ['#f0e3cb', '#262d35'],
+  pin: ['#3a2f28', '#ede4d6'],
+  pinRim: ['#f8f2e8', '#1c232b'],
+  pinGlow: ['#8c6a4f', '#ffc98a'],
+  city: ['#3a2f28', '#ede4d6'],
+  years: ['#6b5949', '#aeb0ad'],
+} as const
+type Colours = Record<keyof typeof COLOURS, string>
+function coloursAt(night: number) {
+  const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  const mix = ([day, dark]: readonly [string, string]) => {
+    const to = channels(dark)
+    return `rgb(${channels(day).map((v, i) => Math.round(lerp(v, to[i], night)))})`
+  }
+  return Object.fromEntries(Object.entries(COLOURS).map(([name, pair]) => [name, mix(pair)])) as Colours
+}
 
 const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2)
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t))
@@ -215,6 +245,8 @@ export function MapTransition() {
 
   const originRef = useRef<Chapter | null>(null)
   const committedRef = useRef(false)
+  /** Whether it is dark where the trip starts and where it ends. */
+  const darkRef = useRef({ from: false, to: false })
 
   const active = pending !== null
 
@@ -229,6 +261,10 @@ export function MapTransition() {
 
     originRef.current = chapter
     committedRef.current = false
+    darkRef.current = {
+      from: lightStore.get().dark,
+      to: Boolean(pending?.baked) && isDark(lightStore.get()),
+    }
     setProgress(0)
 
     const reduced = reducedMotion()
@@ -260,6 +296,9 @@ export function MapTransition() {
       }
 
       setProgress(t)
+      // The bar over the map and the marks around it go along with it.
+      const { from, to } = darkRef.current
+      lightStore.steerDark(t < HALFWAY ? from : to)
 
       if (t >= 1) {
         finish()
@@ -269,7 +308,10 @@ export function MapTransition() {
     }
 
     raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
+    return () => {
+      cancelAnimationFrame(raf)
+      lightStore.steerDark(null)
+    }
     // `chapter` is read once at trip start on purpose; adding it as a dep would
     // restart the flight when commit() swaps it mid-animation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -340,6 +382,10 @@ export function MapTransition() {
   const marker = bezier(a, ctrl, b, travel)
   const markerAngle = heading(a, ctrl, b, travel)
 
+  const { from: darkFrom, to: darkTo } = darkRef.current
+  const night = darkFrom === darkTo ? Number(darkFrom) : darkTo ? travel : 1 - travel
+  const colours = useMemo(() => coloursAt(night), [night])
+
   // Keep strokes and labels a constant on-screen size as the map zooms.
   const k = viewH / 400
 
@@ -359,14 +405,14 @@ export function MapTransition() {
           y={focusY - viewH}
           width={viewW * 2}
           height={viewH * 2}
-          fill="#dbe4e0"
+          fill={colours.sea}
         />
 
         {/* Land. Germany reads warmer than its neighbours so the eye lands on
             the country the story happens in. */}
-        <g stroke="#b9a68c" strokeWidth={1.1 * k} strokeLinejoin="round">
+        <g stroke={colours.border} strokeWidth={1.1 * k} strokeLinejoin="round">
           {land.map((c) => (
-            <path key={c.code} d={c.d} fill={c.home ? '#f2e3cb' : '#e7dac4'} />
+            <path key={c.code} d={c.d} fill={c.home ? colours.home : colours.land} />
           ))}
         </g>
 
@@ -377,14 +423,14 @@ export function MapTransition() {
             <path
               d={travelled}
               fill="none"
-              stroke="#5c4632"
+              stroke={colours.railBed}
               strokeWidth={4.5 * k}
               strokeLinecap="round"
             />
             <path
               d={travelled}
               fill="none"
-              stroke="#f2e3cb"
+              stroke={colours.rail}
               strokeWidth={2.2 * k}
               strokeDasharray={`${5 * k} ${5 * k}`}
             />
@@ -394,7 +440,7 @@ export function MapTransition() {
             <path
               d={travelled}
               fill="none"
-              stroke="#8c6a4f"
+              stroke={colours.flight}
               strokeWidth={3 * k}
               strokeLinecap="round"
               strokeDasharray={`${7 * k} ${6 * k}`}
@@ -402,8 +448,8 @@ export function MapTransition() {
           )
         )}
 
-        <CityPin p={a} chapter={origin} k={k} above={a.y <= b.y} dimmed={travel > 0.5} />
-        <CityPin p={b} chapter={destination} k={k} above={b.y < a.y} dimmed={travel < 0.5} />
+        <CityPin p={a} chapter={origin} k={k} above={a.y <= b.y} dimmed={travel > 0.5} colours={colours} />
+        <CityPin p={b} chapter={destination} k={k} above={b.y < a.y} dimmed={travel < 0.5} colours={colours} />
 
         {travel > 0 && travel < 1 && (
           <g transform={`translate(${marker.x} ${marker.y}) rotate(${markerAngle})`}>
@@ -461,6 +507,7 @@ function CityPin({
   k,
   above,
   dimmed,
+  colours,
 }: {
   p: Point
   chapter: Chapter
@@ -468,32 +515,33 @@ function CityPin({
   /** The northern of the two is named above its pin, the southern one below. */
   above: boolean
   dimmed: boolean
+  colours: Colours
 }) {
   const [from, to] = chapter.period
   // Borders run right past both cities; the names stand clear of them.
   const halo = {
     fontFamily: 'var(--font-archivo), system-ui, sans-serif',
     paintOrder: 'stroke',
-    stroke: '#f0e3cb',
+    stroke: colours.halo,
     strokeWidth: 4 * k,
     strokeLinejoin: 'round',
   } as const
   return (
     <g opacity={dimmed ? 0.5 : 1} style={{ transition: 'opacity 300ms' }}>
-      <circle cx={p.x} cy={p.y} r={13 * k} fill="#8c6a4f" opacity={0.16} />
+      <circle cx={p.x} cy={p.y} r={13 * k} fill={colours.pinGlow} opacity={0.16} />
       <circle
         cx={p.x}
         cy={p.y}
         r={5 * k}
-        fill="#3a2f28"
-        stroke="#f8f2e8"
+        fill={colours.pin}
+        stroke={colours.pinRim}
         strokeWidth={2 * k}
       />
       <text
         x={p.x}
         y={p.y + (above ? -36 : 32) * k}
         textAnchor="middle"
-        fill="#3a2f28"
+        fill={colours.city}
         fontSize={19 * k}
         fontWeight={700}
         style={halo}
@@ -504,7 +552,7 @@ function CityPin({
         x={p.x}
         y={p.y + (above ? -18 : 50) * k}
         textAnchor="middle"
-        fill="#6b5949"
+        fill={colours.years}
         fontSize={13 * k}
         style={halo}
       >

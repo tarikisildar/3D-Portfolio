@@ -8,7 +8,7 @@ import { play, preload } from '@/utils/roomAudio'
 import { ApartmentView, type Target } from './apartmentView'
 import { LightRig } from './lightRig'
 import type { Lightmaps } from './lightmaps'
-import { isLampOn, lightStore } from './lightStore'
+import { DARK_FROM, isLampOn, lightStore } from './lightStore'
 import { AIR, weather } from './weather'
 import { pick, usable, type Pick } from './picking'
 import { labelOf, roomObject, roomObjects, type Motion } from './roomObjects'
@@ -460,7 +460,10 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
         if (!spot || window.scrollY > rigState.stage / 2) return
         visit.set('hint', 'shown')
         const verb = window.matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'
-        hoverStore.set({ label: `${verb} a lamp to switch it`, ...spot })
+        const { label, ...at } = spot
+        // Not everything that gives light is a lamp by name.
+        const what = /lamp|light|lantern/i.test(label) ? 'a lamp to switch it' : `to switch the ${label}`
+        hoverStore.set({ label: `${verb} ${what}`, ...at })
         timer = window.setTimeout(dismiss, 5200)
       }, 900)
     })
@@ -527,7 +530,7 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
       })
 
     if (scene.background instanceof THREE.Color) view.drawPaper(scene.background, paper, rig.night)
-    lightStore.setDark(rig.night > (lightStore.get().dark ? 0.5 : 0.62))
+    lightStore.setDark(rig.night > (lightStore.get().dark ? 0.5 : DARK_FROM))
 
     // Reflections follow a change of light closely where that is cheap, and
     // in any case once it has settled.
@@ -630,21 +633,22 @@ function hintSpot(view: ApartmentView, camera: THREE.Camera, canvas: HTMLCanvasE
     const { x, y } = middle
     if (x < 40 || x > size.width - 40 || y < BAR_HEIGHT + 40 || y > rigState.stage - 70) continue
     if (!pick(view, camera, size, x, y, (t) => t === target)) continue
-    const lit = lamps.some((lamp) => lamp.id === target.id && isLampOn(lightStore.get(), lamp.id))
-    found.push({ x, y, top: top.y, tall: foot.y - top.y, half: (foot.y - top.y) * 0.12, lit })
+    const lamp = lamps.find(({ id }) => id === target.id)
+    const lit = Boolean(lamp && isLampOn(lightStore.get(), lamp.id))
+    found.push({ label: lamp?.label ?? 'lamp', x, y, top: top.y, tall: foot.y - top.y, half: (foot.y - top.y) * 0.12, lit })
   }
   found.sort((a, b) => Number(b.lit) - Number(a.lit) || b.tall - a.tall)
   // A label on a lamp nobody can make out explains nothing; the next view may
   // have a better one.
-  for (const { x, y, top, half } of found.slice(0, 2)) {
+  for (const { label, x, y, top, half } of found.slice(0, 2)) {
     const above = Math.max(top, BAR_HEIGHT + 40)
     const left = x - HINT_WIDTH / 2
     if (left > 12 && left + HINT_WIDTH < size.width - 12 && !coversMarker(left, above - 38, canvas)) {
-      return { x, y: above }
+      return { label, x, y: above }
     }
     const beside = x + half
     if (beside + HINT_WIDTH + 24 < size.width && !coversMarker(beside + 12, y - 15, canvas)) {
-      return { x: beside, y, beside: true }
+      return { label, x: beside, y, beside: true }
     }
   }
   return null

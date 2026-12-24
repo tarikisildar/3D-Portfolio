@@ -40,7 +40,8 @@ import styles from './FlatSheet.module.css'
  * very low windows a drawer along the foot that leaves the room in view.
  */
 type Layout = 'column' | 'wide' | 'dock'
-const COLUMN_HEIGHT = 580
+/** The column is 440 pixels tall; the rest is the bar, the title block and air. */
+const COLUMN_HEIGHT = 592
 const WIDE_HEIGHT = 306
 const DESK_WIDTH = 1024
 /** Pixels a plan may take, so that a square room leaves space for its switches. */

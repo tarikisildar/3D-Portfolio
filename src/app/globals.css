@@ -311,6 +311,13 @@
   border-width: 0;
   opacity: 0.45;
 }
+/* Each with a line of paper on its inside, for when the room behind is as dark
+   as the ink. On paper that line does not show. */
+.sheet__crop { filter: drop-shadow(var(--in-x) var(--in-y) 0 var(--plaster)); }
+.sheet__crop--tl { --in-x: 1px; --in-y: 1px; }
+.sheet__crop--tr { --in-x: -1px; --in-y: 1px; }
+.sheet__crop--bl { --in-x: 1px; --in-y: -1px; }
+.sheet__crop--br { --in-x: -1px; --in-y: -1px; }
 .sheet__crop--tl { top: var(--sheet-top); left: var(--sheet-inset); border-top-width: 1px; border-left-width: 1px; }
 .sheet__crop--tr { top: var(--sheet-top); right: var(--sheet-inset); border-top-width: 1px; border-right-width: 1px; }
 .sheet__crop--bl { bottom: var(--sheet-inset); left: var(--sheet-inset); border-bottom-width: 1px; border-left-width: 1px; }
@@ -345,6 +352,20 @@
   }
   .stage-controls:is([data-low], [data-visiting]) > * + * {
     display: none;
+  }
+}
+
+/* A link to another place, until the page has turned to it: the year and the
+   words in the HTML are not its own. As animations they come back by
+   themselves should the script that turns the page never arrive. */
+[data-stage]:has([data-era]) .site-topbar button[aria-current] > span + span,
+[data-stage]:has([data-era-page]) #content > :not(footer) {
+  animation: not-yet 10s step-end;
+}
+@keyframes not-yet {
+  from,
+  to {
+    visibility: hidden;
   }
 }
 

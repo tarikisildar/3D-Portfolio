@@ -2,6 +2,8 @@
 
 import Link from 'next/link'
 import { useChapter } from '@/components/three/ChapterContext'
+import { useTopOfPage } from '@/components/three/useStageNavigation'
+import { DEFAULT_CHAPTER_ID } from '@/data/chapters'
 import sheet from '@/components/three/arrival/StageSheet.module.css'
 
 /**
@@ -20,6 +22,7 @@ import sheet from '@/components/three/arrival/StageSheet.module.css'
 export function TopBar() {
   const { chapter, all, pending, goTo } = useChapter()
   const travelling = pending !== null
+  const toTop = useTopOfPage()
 
   return (
     <header
@@ -30,7 +33,9 @@ export function TopBar() {
     >
       <div className="mx-auto flex h-[var(--bar-h)] max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <Link
-          href="/"
+          href={chapter.id === DEFAULT_CHAPTER_ID ? '/' : `/?era=${chapter.id}`}
+          scroll={false}
+          onClick={toTop}
           className="flex h-full shrink-0 items-center text-[0.9375rem] tracking-tight text-[var(--ink)]"
           style={{ fontVariationSettings: '"wdth" 112, "wght" 650' }}
         >

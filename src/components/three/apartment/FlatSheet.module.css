@@ -81,7 +81,7 @@
 /* ------------------------------------------------------------------- time */
 
 .clock {
-  padding: 8px 12px 9px;
+  padding: 7px 12px 8px;
   border-bottom: 1px solid var(--rule);
 }
 .now {
@@ -212,7 +212,7 @@
 /* ------------------------------------------------------------------- plan */
 
 .planBox {
-  padding: 12px 12px 6px;
+  padding: 10px 12px 5px;
 }
 .plan {
   position: relative;
@@ -311,7 +311,7 @@
 }
 
 .hint {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   font-size: 0.6875rem;
   line-height: 1.3;
   color: var(--ink-soft);

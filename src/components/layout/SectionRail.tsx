@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { useChapter } from '@/components/three/ChapterContext'
 import { DEFAULT_CHAPTER_ID } from '@/data/chapters'
 import type { PageType } from '@/components/three/shots'
+import { useTopOfPage } from '@/components/three/useStageNavigation'
 
 /**
  * The sections of the site, docked to the bottom edge of the viewport.
@@ -36,6 +37,7 @@ const SECTIONS: { section: PageType; label: string; href: string }[] = [
 export function SectionRail() {
   const pathname = usePathname()
   const { chapter } = useChapter()
+  const toTop = useTopOfPage()
 
   const items = SECTIONS.filter((s) => chapter.sections.includes(s.section)).map(
     (s) => ({
@@ -63,6 +65,8 @@ export function SectionRail() {
             <li key={item.section} className="flex-1">
               <Link
                 href={item.href}
+                scroll={false}
+                onClick={toTop}
                 aria-current={pathname === base ? 'page' : active ? 'true' : undefined}
                 className="group relative flex h-[var(--rail-h)] items-center justify-center
                            px-2 text-[0.9375rem] transition-colors -outline-offset-4
