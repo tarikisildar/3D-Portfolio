@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: 'Page not found' }
 // shot; this supplies the way back.
 const SHEETS = [
   { href: '/', name: 'Home', what: 'The room, and who lives in it' },
-  { href: '/projects', name: 'Projects', what: 'Everything I have made, by year' },
+  { href: '/projects', name: 'Projects', what: 'All projects, by year' },
   { href: '/cv', name: 'CV', what: 'Jobs and degrees, city by city' },
   { href: '/about', name: 'About', what: 'Me, off the clock included' },
   { href: '/blog', name: 'Blog', what: 'Notes and travel logs' },

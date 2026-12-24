@@ -38,7 +38,7 @@ export function HomePage({ cvPdf, latest }: { cvPdf: string | null; latest?: Rea
         lede={home.roomBlurb}
         note={
           chapter.model &&
-          'Click the marked objects in the room, or use the bar along the bottom. The years up top take you somewhere I lived earlier.'
+          `Click the marked objects in the room, or use the bar along the bottom. The years up top take you somewhere ${chapter.period[1] ? 'else I lived' : 'I lived earlier'}.`
         }
       >
         <AtAGlance cvPdf={cvPdf} />

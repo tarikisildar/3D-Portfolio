@@ -1,4 +1,4 @@
-import { findPostFolder, listPostFiles, listPostFolders, readPostText, type PostFile } from './blogSource';
+import { findPostFolder, listPostFiles, listPostFolders, pictureSize, readPostText, type PostFile } from './blogSource';
 
 /**
  * Blog posts: one folder per post, from Google Drive or src/content/blog
@@ -286,11 +286,13 @@ export async function getPostMediaFile(slug: string, name: string) {
   return (await listPostFiles(folder)).find((f) => f.kind === 'media' && f.name === name) ?? null;
 }
 
-/** Names of every photo in a post's folder. */
-export async function getPostMedia(slug: string) {
+/** Size of every picture in a post's folder, by the address it is served at. */
+export async function getPictureSizes(slug: string): Promise<Record<string, [number, number]>> {
   const folder = await findPostFolder(slug);
-  if (!folder) return [];
-  return (await listPostFiles(folder)).filter((f) => f.kind === 'media').map((f) => f.name);
+  if (!folder) return {};
+  const media = (await listPostFiles(folder)).filter((f) => f.kind === 'media');
+  const sizes = await Promise.all(media.map(async (f) => [resolvePostUrl(slug, f.name), await pictureSize(f)] as const));
+  return Object.fromEntries(sizes.filter((s): s is [string, [number, number]] => s[1] !== null));
 }
 
 /**

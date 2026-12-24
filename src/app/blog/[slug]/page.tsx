@@ -3,7 +3,7 @@ import { PostMarkdown } from '@/components/ui/PostMarkdown'
 import { EraLink } from '@/components/ui/ProjectLink'
 import { RouteSheet } from '@/components/ui/RouteSheet'
 import { pageMetadata } from '@/app/metadata'
-import { getBlogPostBySlug, getAllBlogPosts, formatPostDate, formatEntryDate } from '@/utils/mdUtils'
+import { getBlogPostBySlug, getAllBlogPosts, getPictureSizes, formatPostDate, formatEntryDate } from '@/utils/mdUtils'
 
 // Posts are fetched from Drive (or the repo) and cached for five minutes, so
 // an edit shows up on the live site within minutes, without a deploy.
@@ -37,6 +37,7 @@ export default async function BlogPost({ params }: Props) {
   const { slug } = await params
   const post = await getBlogPostBySlug(slug)
   if (!post) notFound()
+  const sizes = await getPictureSizes(slug)
 
   const isLog = post.entries.length > 0
   const facts = [
@@ -84,7 +85,7 @@ export default async function BlogPost({ params }: Props) {
         </aside>
 
         <div className="min-w-0 max-w-[44rem]">
-          {post.body && <PostMarkdown slug={slug}>{post.body}</PostMarkdown>}
+          {post.body && <PostMarkdown slug={slug} sizes={sizes}>{post.body}</PostMarkdown>}
 
       {/* A travel log: one section per day, oldest first, the date and place
           in the margin like a logbook. Each day has an anchor
@@ -116,7 +117,7 @@ export default async function BlogPost({ params }: Props) {
                 <h2 className="u-name mt-2 text-[clamp(1.375rem,2.6vw,1.75rem)]">{entry.title}</h2>
               )}
               <div className="mt-4">
-                <PostMarkdown slug={slug}>{entry.body}</PostMarkdown>
+                <PostMarkdown slug={slug} sizes={sizes}>{entry.body}</PostMarkdown>
               </div>
             </li>
           ))}

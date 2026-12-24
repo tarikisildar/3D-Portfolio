@@ -30,6 +30,8 @@ export type DriveFile = {
   name: string;
   mimeType: string;
   modifiedTime: string;
+  /** Pictures only: size as stored, and how many quarter turns make it upright. */
+  imageMediaMetadata?: { width?: number; height?: number; rotation?: number };
 };
 
 type ServiceAccount = { client_email: string; private_key: string };
@@ -147,7 +149,7 @@ async function fetchFolder(folderId: string): Promise<DriveFile[]> {
   do {
     const params = new URLSearchParams({
       q: `'${folderId}' in parents and trashed = false`,
-      fields: 'nextPageToken, files(id, name, mimeType, modifiedTime)',
+      fields: 'nextPageToken, files(id, name, mimeType, modifiedTime, imageMediaMetadata(width, height, rotation))',
       pageSize: '1000',
       supportsAllDrives: 'true',
       includeItemsFromAllDrives: 'true',

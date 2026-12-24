@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import ReactMarkdown from 'react-markdown'
 import rehypeRaw from 'rehype-raw'
 import remarkGfm from 'remark-gfm'
@@ -27,7 +28,14 @@ function imageOnlyCount(node?: Element) {
   return kids.every((n) => isImage(n) || isBlank(n) || isBreak(n)) ? kids.filter(isImage).length : 0
 }
 
-export function PostMarkdown({ slug, children }: { slug: string; children: string }) {
+type Props = {
+  slug: string
+  /** By address. Holds a picture's place while it loads, so the text below stays put. */
+  sizes?: Record<string, [number, number]>
+  children: string
+}
+
+export function PostMarkdown({ slug, sizes = {}, children }: Props) {
   return (
     <div className="u-prose prose prose-lg max-w-none">
       <ReactMarkdown
@@ -46,7 +54,12 @@ export function PostMarkdown({ slug, children }: { slug: string; children: strin
           img: ({ src, alt }) => (
             <figure>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={src as string} alt={alt ?? ''} loading="lazy" />
+              <img
+                src={src as string}
+                alt={alt ?? ''}
+                loading="lazy"
+                style={sizes[src as string] && ({ '--w': sizes[src as string][0], '--h': sizes[src as string][1] } as CSSProperties)}
+              />
               {alt && <figcaption>{alt}</figcaption>}
             </figure>
           ),

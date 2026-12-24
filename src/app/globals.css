@@ -575,6 +575,12 @@
   margin: 0;
   background: var(--plaster-deep);
 }
+/* The size it will have once loaded, worked out beforehand: as above, but from
+   numbers the page already knows. */
+.u-prose > figure img[style*='--w'] {
+  width: min(100%, var(--w) * 1px, 75vh * var(--w) / var(--h));
+  aspect-ratio: var(--w) / var(--h);
+}
 .u-prose figcaption {
   margin-top: 0.5em;
   font-size: 0.8125rem;
