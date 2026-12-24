@@ -663,7 +663,7 @@
 }
 @media (max-width: 639px) {
   /* Four tabs leave room for the time, not for the weather. */
-  .tabs > div:has(> :nth-child(4)) + p span {
+  .tabs[data-crowded] p span {
     display: none;
   }
   .stripName span {
@@ -673,7 +673,7 @@
 
 /* And on the narrowest phones not for that either. */
 @media (max-width: 359px) {
-  .tabs > div:has(> :nth-child(4)) + p {
+  .tabs[data-crowded] p {
     visibility: hidden;
   }
 }

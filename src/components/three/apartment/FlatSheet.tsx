@@ -541,13 +541,14 @@ function Drawer({ chapter, tab, setTab, onClose }: {
 }) {
   const { stops } = useTour()
   const has = { lamps: true, time: true, places: stops.length > 0, tapes: Boolean(chapter.baked?.tapes) }
+  const tabs = TABS.filter(({ id }) => has[id])
   const outside = useOutside()
   const state = useLightStore()
   return (
     <>
-      <div className={styles.tabs}>
+      <div className={styles.tabs} data-crowded={tabs.length > 3 || undefined}>
         <div role="group" aria-label="Show">
-          {TABS.filter(({ id }) => has[id]).map(({ id, label }) => (
+          {tabs.map(({ id, label }) => (
             <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>
               {label}
             </button>
