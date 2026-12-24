@@ -288,8 +288,9 @@ registerRoomObject('kettle', {
     effect('steam')
   },
 })
+// Two pots, water below and tea above; the model and the sound only have the short name.
 registerRoomObject('moka', {
-  label: 'Moka pot',
+  label: 'Çaydanlık',
   onApproach: () => preload('moka'),
   onActivate: ({ pan, move, effect }) => {
     play('moka', { pan })

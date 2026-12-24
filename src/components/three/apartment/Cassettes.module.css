@@ -43,19 +43,90 @@ section[data-layout='wide']:has(.rack) {
   border: 0;
   cursor: pointer;
 }
-@media (max-width: 1023px) {
-  .mini {
-    z-index: 11;
-    top: auto;
-    bottom: 16px;
-    left: 8px;
-    right: 8px;
-    width: auto;
-    max-width: 480px;
+
+/* The player on phones, on the page's own paper: above the site's bar and
+   over whatever is being read. */
+.bar {
+  position: fixed;
+  z-index: 39;
+  inset-inline: 0;
+  bottom: calc(var(--rail-h) + env(safe-area-inset-bottom));
+  padding: 6px 4px 6px 8px;
+  color: var(--ink);
+  background: var(--plaster);
+  border-top: 1px solid var(--ink);
+  animation: slide 240ms ease-out;
+}
+@keyframes slide {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
   }
-  /* Above the names of the places. */
-  .mini[data-inside] {
-    bottom: 70px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.bar .player {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.bar button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.bar .eject {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 5px;
+  width: 52px;
+  height: 80px;
+  padding: 0;
+  font-size: 0.6875rem;
+  line-height: 1;
+}
+.bar .eject:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: -2px;
+}
+.bar .about {
+  margin: -4px 8px 2px 4px;
+}
+/* Beside the button there would be less than the player needs. */
+@media (max-width: 359px) {
+  .bar {
+    padding: 0 8px 8px;
+  }
+  .row {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .bar .player {
+    flex: none;
+  }
+  .bar .eject {
+    width: auto;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+  }
+}
+/* On its side a phone has width to spare and no height. */
+@media (min-width: 640px) {
+  .bar {
+    left: auto;
+    right: 0;
+    width: 400px;
+    border-left: 1px solid var(--ink);
   }
 }
 
@@ -173,7 +244,7 @@ section[data-layout='wide']:has(.rack) {
 .about > .note {
   margin-right: auto;
 }
-.rack .link {
+:is(.rack, .bar) .link {
   flex: none;
   max-width: 88px;
   height: auto;
@@ -198,7 +269,7 @@ section[data-layout='wide']:has(.rack) {
 
 /* In the drawer, as tall as a thumb. */
 @media (max-width: 1023px) {
-  .rack .link {
+  :is(.rack, .bar) .link {
     display: flex;
     align-items: center;
     min-width: 44px;
@@ -242,6 +313,9 @@ section[data-layout='wide']:has(.rack) {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .bar {
+    animation: none;
+  }
   .tape[data-turning] .reel {
     animation: none;
   }

@@ -9,7 +9,7 @@ import { rigState } from '../rigState'
 import { onStageHeight } from '../stageStatus'
 import { switchLamp } from './ApartmentRoom'
 import { phaseName, type TimePreset } from './daylight'
-import { Cassettes, usePicked, usePlayer } from './Cassettes'
+import { Cassettes, PlayerBar, usePicked, usePlayer } from './Cassettes'
 import { music } from './flatObjects'
 import {
   elevationAt,
@@ -22,6 +22,7 @@ import {
 } from './lightStore'
 import { berlinClock, formatMinutes, sunTimes } from './sun'
 import { DESK, tour, useTour } from './tour'
+import { walker } from '../walk/walker'
 import { linkToView } from './viewLink'
 import { visit } from './visit'
 import { useWeather, type WeatherKind } from './weather'
@@ -96,8 +97,9 @@ export function FlatSheet() {
   if (picked !== seen) {
     setSeen(picked)
     // At the desk the tapes themselves are in view, and the sheet would lie over
-    // them; the player alone will do. On a phone it is the sheet that has it.
-    if (layout === 'dock' || stop !== DESK) setOpened((was) => ({ ...was, [layout]: true }))
+    // them; the player alone will do. On a phone that has a bar of its own, and
+    // only somebody who has yet to be told about Spotify needs the drawer.
+    if (layout === 'dock' ? !player : stop !== DESK) setOpened((was) => ({ ...was, [layout]: true }))
     setTab('tapes')
   }
   const plan = chapter.baked?.plan
@@ -137,6 +139,8 @@ export function FlatSheet() {
     if (inside && !wasInside.current) setOpened((was) => (was.dock ? { ...was, dock: false } : was))
     wasInside.current = inside
   }, [inside])
+  // Nor for walking and the drawer.
+  useEffect(() => walker.onStart(() => setOpened((was) => (was.dock ? { ...was, dock: false } : was))), [])
 
   if (!ready) return null
 
@@ -157,11 +161,12 @@ export function FlatSheet() {
 
   // One section for every form of it: a player that is moved in the page starts
   // over, so it must keep its place while the rest around it comes and goes.
+  // Along the foot of a phone there is no place for one: there it has the bar.
   const sheet = open && !docked
   return (
     <>
       {!open && <Strip ref={opener} onOpen={() => fold(false)} />}
-      {(open || (tapes && player)) && (
+      {(open || (tapes && player && !docked)) && (
         <section
           key="sheet"
           ref={panel}
@@ -179,10 +184,13 @@ export function FlatSheet() {
             </>
           )}
           {open && docked && <Drawer chapter={chapter} tab={tapes || tab !== 'tapes' ? tab : 'lamps'} setTab={setTab} onClose={() => fold(true)} />}
-          {tapes && <Cassettes key="tapes" tapes={tapes} rack={sheet || (open && tab === 'tapes')} />}
+          {tapes && (!docked || tab === 'tapes') && (
+            <Cassettes key="tapes" tapes={tapes} rack={open} apart={docked} onAlbum={docked ? () => fold(true) : undefined} />
+          )}
           {sheet && <Foot />}
         </section>
       )}
+      {tapes && docked && <PlayerBar />}
       {!open && docked && inside && <Places />}
     </>
   )

@@ -607,6 +607,12 @@
   overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
+/* For Safari before 18.2, where a scrollbar would make the row taller. */
+.sheet::-webkit-scrollbar,
+.drawer .switches::-webkit-scrollbar,
+.names::-webkit-scrollbar {
+  display: none;
+}
 .drawer .switches li,
 .drawer .switches li:nth-child(odd) {
   flex: none;
