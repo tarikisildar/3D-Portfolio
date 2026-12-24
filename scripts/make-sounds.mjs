@@ -1174,6 +1174,113 @@ function roomDay() {
   return master(settled(out, (a, b) => { lp(a, 7000); lp(b, 7000) }), -34, -12)
 }
 
+// ---------------------------------------------------- the coffee game's own
+//
+// Loaded only by those who play it. The three loops are steady on purpose: how
+// loud each is follows the hand (src/components/three/brew/sounds.ts).
+
+/** Hand grinder, with somebody at the crank: the cracks of grinder(), without its beginning and end. */
+function brewGrind() {
+  const r = rng(201)
+  const len = 2
+  const x = silence(len)
+  // Three turns, each with a strong half; whole ones, so it goes round.
+  const push = (t) => 0.35 + 0.65 * (0.5 - 0.5 * Math.cos(TAU * 1.5 * t)) ** 1.4
+  for (let k = 0; k < 1300; k++) {
+    const t = r() * len
+    if (r() > push(t)) continue
+    const big = r() < 0.06
+    const f = big ? r.range(420, 900) : 900 * 2 ** (r() * 1.7)
+    const tau = big ? 0.007 : r.range(0.0012, 0.003)
+    const crumb = bp(noise(secs(tau * 7), r), f, big ? 1.6 : 1.2)
+    add(x, shape(crumb, (s) => Math.min(1, s / 0.0004) * Math.exp(-s / tau)), t, (big ? 1.3 : 0.75) * r.range(0.2, 1) ** 2, true)
+  }
+  const [out] = settled([x], (y) => {
+    const rub = shape(noise(y.length, rng(202)), (t) => push(t % len))
+    y.set(add2(y, bp(rub, 330, 1.4), 0.2))
+    return [lp(lp(y, 4800, 0.6), 7000, 0.6)]
+  })
+  return master([out, out], -27, -6)
+}
+
+/** A thin stream into something half full: pour(), going on for ever. */
+function brewWater() {
+  const r = rng(211)
+  const len = 3
+  const x = silence(len)
+  for (let k = 0; k < 1150; k++) {
+    const f = 620 * 2 ** (r() ** 1.6 * 2.4) * r.range(0.8, 1.2)
+    const tau = clamp(5.5 / f, 0.0016, 0.011)
+    add(x, bubble(f, tau, 0.09), r() * len, r.range(0.1, 1) ** 2 * (700 / f) ** 0.4 * 0.45, true)
+  }
+  const [out] = settled([x], (y) => {
+    const hiss = noise(y.length / 2, rng(212))
+    const twice = new Float64Array(y.length)
+    twice.set(hiss); twice.set(hiss, y.length / 2)
+    y.set(add2(y, bp(Float64Array.from(twice), 760, 5), 0.5))
+    y.set(add2(y, hp(lp(twice, 6500), 2500), 0.045))
+    return [lp(y, 8000)]
+  })
+  return master([out, out], -29, -6)
+}
+
+/** The kettle: a rumble with bubbles in it. */
+function brewBoil() {
+  const r = rng(221)
+  const len = 3
+  const x = silence(len)
+  for (let k = 0; k < 520; k++) {
+    const f = 240 * 2 ** (r() ** 1.3 * 2.2)
+    add(x, bubble(f, clamp(9 / f, 0.006, 0.024), 0.14), r() * len, r.range(0.2, 1) ** 2 * (400 / f) ** 0.3 * 0.5, true)
+  }
+  const [out] = settled([x], (y) => {
+    const one = noise(y.length / 2, rng(222))
+    const water = new Float64Array(y.length)
+    water.set(one); water.set(one, y.length / 2)
+    y.set(add2(y, bp(Float64Array.from(water), 520, 1.2), 0.2))
+    y.set(add2(y, lp(hp(water, 2200), 5200), 0.03))
+    return [lp(y, 6000)]
+  })
+  return master([out, out], -31, -8)
+}
+const add2 = (a, b, gain) => a.map((v, i) => v + b[i] * gain)
+
+/** One bean on another. */
+function brewBean() {
+  const r = rng(231)
+  const x = strike(0.12, [[0.002, 1, 1], [0.021, 0.35, 0.8]], [[2350, 0.006, 0.8], [3900, 0.004, 0.5], [1250, 0.007, 0.5]], r, 0.5)
+  return finish(lp(x, 9000), { loud: -27, fade: 0.03 })
+}
+
+/** A drop of coffee into coffee. */
+function brewDrip() {
+  const x = silence(0.16)
+  add(x, bubble(880, 0.02, 0.5), 0.002, 0.8)
+  add(x, bubble(1420, 0.012, 0.4), 0.045, 0.25)
+  return finish(inRoom(x, 0.1), { loud: -29, fade: 0.05 })
+}
+
+/** Something put down on the worktop: wood under it, and glass or metal on top. */
+function brewSet() {
+  const r = rng(241)
+  const x = strike(0.3, [[0.003, 1, 1], [0.05, 0.3, 0.7]], [[310, 0.03, 0.8], [690, 0.02, 0.7], [1840, 0.018, 0.4], [3300, 0.012, 0.25]], r, 0.25)
+  return finish(inRoom(x, 0.12), { loud: -24, fade: 0.08 })
+}
+
+/** Paper being opened, and pressed against the cone. */
+function brewPaper() {
+  const r = rng(251)
+  const len = 0.7
+  const x = silence(len)
+  for (let k = 0; k < 170; k++) {
+    const t = 0.01 + r() ** 1.3 * 0.5
+    const crease = bp(noise(secs(0.012), r), r.range(1500, 6500), 1.3)
+    add(x, shape(crease, (s) => Math.min(1, s / 0.0005) * Math.exp(-s / 0.0025)), t, r.range(0.1, 1) ** 2)
+  }
+  add(x, shape(bp(noise(x.length, r), 2600, 0.8), (t) => smooth(t / 0.02) * smooth((0.55 - t) / 0.4)), 0, 0.12)
+  return finish(lp(x, 8000), { loud: -28, fade: 0.1 })
+}
+
 // ================================================================ files
 
 /** kbps by what shows: a click smears when starved of bits, dull noise does not. */
@@ -1202,6 +1309,13 @@ export const SOUNDS = {
   grinder: { make: grinder, rate: 24000, kbps: 56 },
   washer: { make: washer, rate: 24000, kbps: 32 },
   oven: { make: oven, rate: 24000, kbps: 40 },
+  'brew-grind': { make: brewGrind, loop: true, rate: 24000, kbps: 48 },
+  'brew-water': { make: brewWater, loop: true, rate: 24000, kbps: 48 },
+  'brew-boil': { make: brewBoil, loop: true, rate: 24000, kbps: 40 },
+  'brew-bean': { make: brewBean, kbps: 80 },
+  'brew-drip': { make: brewDrip, kbps: 64 },
+  'brew-set': { make: brewSet, kbps: 80 },
+  'brew-paper': { make: brewPaper, kbps: 64 },
 }
 
 function encode(name, channels, { loop, rate = SR, kbps }) {

@@ -1,0 +1,54 @@
+/* Where the walking hint is elsewhere: over the foot of the stage. */
+.place {
+  pointer-events: none;
+  position: absolute;
+  z-index: 9;
+  inset-inline: 64px;
+  bottom: 76px;
+  display: flex;
+  justify-content: center;
+}
+.offer {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 18px 0 14px;
+  border: 1px solid var(--plaster);
+  background: var(--ink);
+  color: var(--plaster);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-variation-settings: "wdth" 102, "wght" 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  animation: come 320ms 200ms ease-out both;
+}
+.offer:hover {
+  background: var(--live-ink);
+  color: var(--plaster);
+}
+.offer:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+}
+.offer[aria-busy="true"] {
+  opacity: 0.8;
+}
+@keyframes come {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (max-width: 1023px) {
+  .place {
+    bottom: 72px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .offer {
+    animation: none;
+  }
+}

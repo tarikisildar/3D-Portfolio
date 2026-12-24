@@ -22,6 +22,7 @@ import { reducedMotion } from '../motion'
 import { tour, useTour } from './tour'
 import { music } from './flatObjects'
 import { Walk, type Floor } from '../walk/Walk'
+import { useBrew } from '../brew/brewStore'
 
 /**
  * A room lit by baked light: the renderer for chapters with `baked` set.
@@ -69,7 +70,8 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
   const lit = useRef(onLit)
   lit.current = onLit
   const live = useRef(interactive)
-  live.current = interactive
+  const { on: brewing, game: brewGame } = useBrew()
+  live.current = interactive && !brewing
 
   // Animation bookkeeping, all in refs: none of it is React's business.
   const motions = useRef(new Map<string, Moving>())
@@ -488,6 +490,7 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
         rotation={chapter.transform.rotation}
       />
       {stage && <Walk view={stage.view} chapter={chapter} floor={floor} dragged={dragged} />}
+      {stage && brewing && brewGame && <brewGame.Scene view={stage.view} maps={maps} room={room} chapter={chapter} />}
     </>
   )
 }

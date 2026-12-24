@@ -580,7 +580,7 @@ function Drawer({ chapter, tab, setTab, onClose }: {
 function Places() {
   const { chapter } = useChapter()
   return (
-    <div className={styles.places} data-dock>
+    <div className={styles.places} data-dock data-brew-hides>
       <button type="button" className={styles.out} onClick={() => tour.leave()} aria-label={`Back out of the ${chapter.label} flat`}>
         <span aria-hidden>&larr;</span> Out
       </button>

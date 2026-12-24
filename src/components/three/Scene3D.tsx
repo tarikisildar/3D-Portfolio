@@ -21,6 +21,7 @@ import { HoverLabel } from './apartment/HoverLabel'
 import { Marks } from './apartment/Marks'
 import { tour, useTour } from './apartment/tour'
 import { WalkHint } from './walk/WalkHint'
+import { BrewOffer } from './brew/BrewOffer'
 import { useSharedModel } from './ModelContext'
 import { arrival } from './arrival/arrival'
 import { pageTypeOf } from './pages'
@@ -121,6 +122,7 @@ export default function Scene3D() {
       <Marks />
       <HoverLabel />
       {drawable && !failed && !procrastinating && <WalkHint />}
+      {drawable && !failed && !procrastinating && <BrewOffer />}
       {/* The era selector now lives in the top bar. What is left here belongs
           to the room itself, clustered clear of the section rail — on a 390px
           screen the old row overflowed the viewport and pushed Procrastinate
