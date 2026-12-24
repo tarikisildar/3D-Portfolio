@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation'
+import { Freshen } from '@/components/ui/Freshen'
 import { PostMarkdown } from '@/components/ui/PostMarkdown'
 import { EraLink } from '@/components/ui/ProjectLink'
 import { RouteSheet } from '@/components/ui/RouteSheet'
@@ -49,6 +50,7 @@ export default async function BlogPost({ params }: Props) {
 
   return (
     <article>
+      <Freshen madeAt={Date.now()} />
       <header className="page-head">
         <div className="mx-auto max-w-6xl px-6 pb-10 pt-6 sm:pb-12">
           <p className="quiet-links text-[0.9375rem]">

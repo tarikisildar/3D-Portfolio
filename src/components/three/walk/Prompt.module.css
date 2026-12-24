@@ -1,10 +1,11 @@
-/* Where the walking hint is elsewhere: over the foot of the stage. */
+/* What E does, at the foot of the stage. */
 .place {
   pointer-events: none;
   position: absolute;
   z-index: 9;
   inset-inline: 64px;
-  bottom: 76px;
+  /* In the row of the title block and the buttons, which leave the middle free. */
+  bottom: 18px;
   display: flex;
   justify-content: center;
 }
@@ -23,7 +24,22 @@
   font-variation-settings: "wdth" 102, "wght" 600;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  animation: come 320ms 200ms ease-out both;
+  animation: come 200ms ease-out;
+}
+.offer kbd {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid currentColor;
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+@media (hover: none) {
+  .offer kbd {
+    display: none;
+  }
 }
 .offer:hover {
   background: var(--live-ink);

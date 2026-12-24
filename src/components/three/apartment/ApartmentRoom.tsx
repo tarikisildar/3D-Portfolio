@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Chapter } from '@/data/chapters'
@@ -10,10 +10,9 @@ import { LightRig } from './lightRig'
 import type { Lightmaps } from './lightmaps'
 import { DARK_FROM, isLampOn, lightStore } from './lightStore'
 import { AIR, weather } from './weather'
-import { pick, usable, type Pick } from './picking'
+import { pick, type Pick } from './picking'
 import { labelOf, roomObject, roomObjects, type Motion } from './roomObjects'
 import { hoverStore } from './hoverStore'
-import { markStore } from './markStore'
 import { visit } from './visit'
 import { whenStageSettles } from '../stageStatus'
 import { rigState } from '../rigState'
@@ -22,6 +21,8 @@ import { reducedMotion } from '../motion'
 import { tour, useTour } from './tour'
 import { music } from './flatObjects'
 import { Walk, type Floor } from '../walk/Walk'
+import { LookRound } from '../walk/LookRound'
+import { reach } from '../walk/reach'
 import { useBrew } from '../brew/brewStore'
 
 /**
@@ -43,8 +44,6 @@ const LIGHT_PATIENCE = 8000
 /** How long snow or rain keeps falling after the last movement, in seconds. */
 const FALL_SECONDS = 14
 
-/** Milliseconds that frames stay around what can be used at a new viewpoint. */
-const MARKS_FOR = 2400
 /** --bar-h: the bar covers the top of the stage. */
 const BAR_HEIGHT = 52
 
@@ -194,6 +193,42 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive, watchin
     return () => window.clearTimeout(timer)
   }, [chapter])
 
+  // ------------------------------------------------------ using the things
+  const describe = useCallback((target: Target) => {
+    if (target.kind === 'lamp') {
+      const state = lightStore.get()
+      const label = state.lamps.find((l) => l.id === target.id)?.label ?? target.id
+      return `${label}: turn ${isLampOn(state, target.id) ? 'off' : 'on'}`
+    }
+    const object = roomObject(target.id)
+    return object ? labelOf(object) : ''
+  }, [])
+  const view = stage?.view
+  const activate = useCallback(
+    (target: Target, pan: number) => {
+      if (target.kind === 'lamp') return switchLamp(chapter, target.id, pan)
+      const object = roomObject(target.id)
+      const { node } = target
+      if (!object || !node || !view) return
+      object.onActivate({
+        node,
+        pan,
+        move: (motion) => {
+          if (reducedMotion()) return
+          motions.current.set(target.id, { node, motion, t: 0, target })
+          invalidate()
+        },
+        effect: (effect, pane) => {
+          if (reducedMotion()) return
+          view.effects.play(effect, target.id, target.bounds, pane)
+          invalidate()
+        },
+      })
+      invalidate()
+    },
+    [chapter, view, invalidate]
+  )
+
   // ------------------------------------------------------------- pointer
   useEffect(() => {
     if (!stage) return
@@ -213,14 +248,10 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive, watchin
         (t) => t.kind === 'lamp' || Boolean(roomObject(t.id))
       )
     }
-    const describe = (p: Pick) => {
-      if (p.target.kind === 'lamp') {
-        const state = lightStore.get()
-        const label = state.lamps.find((l) => l.id === p.target.id)?.label ?? p.target.id
-        return `${label}: turn ${isLampOn(state, p.target.id) ? 'off' : 'on'}`
-      }
-      const object = roomObject(p.target.id)
-      return object ? labelOf(object) : ''
+    const wayAt = (e: MouseEvent) => {
+      if (!live.current) return null
+      const rect = canvas.getBoundingClientRect()
+      return reach.at(e.clientX - rect.left, e.clientY - rect.top)
     }
     const show = (p: Pick | null) => {
       if (p && p.target.key !== current?.target.key) {
@@ -231,7 +262,7 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive, watchin
       }
       current = p
       canvas.style.cursor = p ? 'pointer' : ''
-      hoverStore.set(p ? { label: describe(p), x: p.x, y: p.top } : null)
+      hoverStore.set(p ? { label: describe(p.target), x: p.x, y: p.top } : null)
     }
 
     let queued = 0
@@ -241,7 +272,12 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive, watchin
         queued = 0
         const p = at(e)
         show(p)
-        floor.current?.hover(p ? null : e)
+        const way = p ? null : wayAt(e)
+        if (way) {
+          canvas.style.cursor = 'pointer'
+          hoverStore.set({ label: way.label, x: way.x, y: way.top })
+        }
+        floor.current?.hover(p || way ? null : e)
       })
     }
     const onLeave = () => {
@@ -253,33 +289,16 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive, watchin
       if (performance.now() - dragged.current < 80) return
       const p = at(e)
       if (!p) {
-        if (live.current) floor.current?.click(e)
+        const way = wayAt(e)
+        if (way) {
+          show(null)
+          way.use()
+        } else if (live.current) floor.current?.click(e)
         return
       }
       const rect = canvas.getBoundingClientRect()
       const pan = ((e.clientX - rect.left) / rect.width) * 2 - 1
-      if (p.target.kind === 'lamp') switchLamp(chapter, p.target.id, pan)
-      else {
-        const object = roomObject(p.target.id)
-        const node = p.target.node
-        if (object && node) {
-          object.onActivate({
-            node,
-            pan,
-            move: (motion) => {
-              if (reducedMotion()) return
-              motions.current.set(p.target.id, { node, motion, t: 0, target: p.target })
-              invalidate()
-            },
-            effect: (effect, pane) => {
-              if (reducedMotion()) return
-              view.effects.play(effect, p.target.id, p.target.bounds, pane)
-              invalidate()
-            },
-          })
-          invalidate()
-        }
-      }
+      activate(p.target, pan)
       show(p)
       // A finger never leaves; take its label away after a moment.
       window.clearTimeout(hide)
@@ -298,9 +317,9 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive, watchin
       canvas.style.cursor = ''
       hoverStore.set(null)
     }
-  }, [stage, gl, camera, chapter, invalidate])
+  }, [stage, gl, camera, chapter, describe, activate])
 
-  const { stop, inside } = useTour()
+  const { inside } = useTour()
 
   // Somebody is coming: the lamp of that room comes on for them after dark.
   useEffect(() => {
@@ -311,34 +330,6 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive, watchin
     lightStore.greet(place ? greets[place.id] : null)
     return () => lightStore.greet(null)
   }, [inside, roomNumber, stage, chapter])
-
-  // The first time at a viewpoint, what can be used there is framed for a moment.
-  useEffect(() => {
-    if (!stop || !stage || !interactive || visit.get(`seen-${stop}`)) return
-    const canvas = gl.domElement
-    let over = false
-    let timer = 0
-    const dismiss = () => {
-      over = true
-      window.clearTimeout(timer)
-      markStore.set(null)
-    }
-    void whenStageSettles({ startWithin: 400 }).then(() => {
-      if (over) return
-      visit.set(`seen-${stop}`, 'yes')
-      const size = { width: canvas.clientWidth, height: canvas.clientHeight }
-      const room = { top: BAR_HEIGHT + 8, bottom: rigState.stage - 24 }
-      markStore.set(usable(stage.view, camera, size, room, (t) => t.kind === 'lamp' || Boolean(roomObject(t.id))))
-      timer = window.setTimeout(dismiss, MARKS_FOR)
-    })
-    canvas.addEventListener('pointerdown', dismiss)
-    window.addEventListener('scroll', dismiss, { passive: true })
-    return () => {
-      dismiss()
-      canvas.removeEventListener('pointerdown', dismiss)
-      window.removeEventListener('scroll', dismiss)
-    }
-  }, [stop, stage, interactive, gl, camera])
 
   // Once per visit, a lamp says that it can be switched.
   useEffect(() => {
@@ -492,6 +483,15 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive, watchin
         rotation={chapter.transform.rotation}
       />
       {stage && <Walk view={stage.view} chapter={chapter} floor={floor} dragged={dragged} />}
+      {stage && (
+        <LookRound
+          view={stage.view}
+          chapter={chapter}
+          active={interactive && !brewing}
+          describe={describe}
+          activate={activate}
+        />
+      )}
       {stage && brewing && brewGame && <brewGame.Scene view={stage.view} maps={maps} room={room} chapter={chapter} />}
     </>
   )

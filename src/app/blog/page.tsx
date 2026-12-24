@@ -1,3 +1,4 @@
+import { Freshen } from '@/components/ui/Freshen'
 import { PageHead } from '@/components/ui/PageHead'
 import { PostRow } from '@/components/ui/PostRow'
 import { pageMetadata } from '../metadata'
@@ -18,6 +19,7 @@ export default async function Blog() {
 
   return (
     <>
+      <Freshen madeAt={Date.now()} />
       <PageHead
         title="Blog"
         lede="A personal journal of experiences, thoughts and the occasional technical note. Posts are coming soon, or not very soon. I don't really know."

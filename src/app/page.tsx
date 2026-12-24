@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { Freshen } from '@/components/ui/Freshen'
 import { PostRow } from '@/components/ui/PostRow'
 import { getAllBlogPosts } from '@/utils/mdUtils'
 import { cvPdf } from './cvPdf'
@@ -27,5 +28,10 @@ async function latestPost() {
 
 export default async function Home() {
   const post = await latestPost()
-  return <HomePage cvPdf={cvPdf()} latest={post && <PostRow post={post} heading="h3" />} />
+  return (
+    <>
+      <Freshen madeAt={Date.now()} />
+      <HomePage cvPdf={cvPdf()} latest={post && <PostRow post={post} heading="h3" />} />
+    </>
+  )
 }

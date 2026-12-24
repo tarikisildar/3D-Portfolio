@@ -339,6 +339,7 @@ Then add `baked` to the chapter, next to `model`. Only the first two are needed:
 | `cut` | Height in metres at which walls are cut off in the overview |
 | `plan` | The drawing: shown while the room loads, and in "Plan & light" |
 | `looks`, `walk` | Places to stand, from `look_<id>` cameras, and where "Walk around" starts |
+| `things` | Boxes round what someone on foot can use besides lamps and `object_*`: pages, videos, the coffee game |
 | `greets` | A lamp that lights up while someone stands at a place after dark |
 | `weather` | Real weather in the windows. Knows only Nuremberg (`src/app/api/weather`) |
 | `plainView` | An ordinary town outside, without the castle and church towers |

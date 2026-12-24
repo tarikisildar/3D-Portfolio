@@ -60,6 +60,14 @@ export const NUREMBERG: Chapter = {
       coffee: 'Coffee corner',
     },
     marked: { desk: 'Music' },
+    things: [
+      { does: 'about', label: 'About me', box: [-5.25, 1.02, -3.08, -4.5, 1.8, -2.75] },
+      { does: 'projects', label: 'See the projects', box: [-4.92, 0.62, 1.72, -4.8, 1.23, 2.64] },
+      { does: 'cv', label: 'Read the CV', box: [-3.8, 0.74, -1.34, -3.54, 0.77, -0.99] },
+      { does: 'blog', label: 'Read the blog', box: [-5.05, 0.4, -0.38, -4.5, 0.9, 0.18] },
+      { does: 'procrastinate', label: 'Procrastinate', box: [-1.85, 0.96, -2.98, -1.25, 1.3, -2.94] },
+      { does: 'brew', label: 'Brew a coffee', box: [2.47, 0.9, -1.53, 2.87, 1.24, -1.3] },
+    ],
     // Just in from the hallway, with the whole living room ahead.
     walk: { x: -1.25, z: -1.05, heading: 236 },
     greets: { hall: 'hall' },

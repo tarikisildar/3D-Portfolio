@@ -12,6 +12,7 @@ import { useArrival } from '../arrival/arrival'
 import { reducedMotion } from '../motion'
 import { rigState } from '../rigState'
 import type { Spot } from './ground'
+import { reach } from './reach'
 import { walker, type Move } from './walker'
 
 /**
@@ -22,7 +23,7 @@ import { walker, type Move } from './walker'
  * and the space bar belong to the page.
  */
 
-/** By their place on the keyboard: W, A, S and D are elsewhere on a French one. */
+/** By their place on the keyboard: W, A, S and D are elsewhere on a French one. E uses what is in front; see LookRound.tsx. */
 const KEYS: Record<string, Move> = {
   KeyW: 'ahead',
   KeyS: 'back',
@@ -216,10 +217,15 @@ export function Walk({ view, chapter, floor, dragged }: Props) {
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') return tour.leave()
+      const using = e.code === 'KeyE'
       const move = KEYS[e.code]
       const typing = e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')
-      if (!move || typing || e.metaKey || e.altKey || e.ctrlKey) return
+      if ((!move && !using) || typing || e.metaKey || e.altKey || e.ctrlKey) return
       e.preventDefault()
+      if (!move) {
+        if (!e.repeat) reach.use()
+        return
+      }
       if (!walker.isOn()) return
       if (!e.repeat || reducedMotion()) walker.press(move)
       aim.current = null

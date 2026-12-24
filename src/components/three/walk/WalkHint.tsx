@@ -46,6 +46,13 @@ export function WalkHint() {
                 <span aria-hidden>or click the floor to walk</span>
               </span>
               <span>Drag to look around</span>
+              <span>
+                <span className="sr-only">Press E to use what is in front of you.</span>
+                <span aria-hidden className={styles.keys}>
+                  <kbd>E</kbd>
+                </span>
+                <span aria-hidden>to use things</span>
+              </span>
             </>
           )}
         </p>

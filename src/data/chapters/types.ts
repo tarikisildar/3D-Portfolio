@@ -155,6 +155,16 @@ export type Chapter = {
     }
     /** Places to look from, authored as `look_<id>` cameras, with their names. */
     looks?: Record<string, string>
+    /**
+     * What a visitor on foot can use besides the lamps and the `object_*`: ways
+     * into the pages, the videos and the coffee game. The box round it is in
+     * metres of the room, from its lowest corner to its highest.
+     */
+    things?: {
+      does: 'about' | 'projects' | 'cv' | 'blog' | 'procrastinate' | 'brew'
+      label: string
+      box: [number, number, number, number, number, number]
+    }[]
     /** Those that have a marker in the room as well, `hotspot_<id>`, and what it says. */
     marked?: Record<string, string>
     /** Where a walk round the flat starts, in metres and degrees; otherwise at the first look. */
