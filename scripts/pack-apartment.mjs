@@ -33,8 +33,8 @@ await doc.transform(
   weld(),
   prune({ keepLeaves: true, keepAttributes: true, keepSolidTextures: true }),
   textureCompress({ encoder: sharp, targetFormat: 'webp', quality: 82 }),
-  // The lightmap needs more than the default precision: at 12 bits a 2048
-  // atlas is accurate to half a texel, which shows as crawling seams.
+  // The lightmap needs more than the default precision: at 12 bits a 3072
+  // atlas is off by up to a texel, which shows as crawling seams.
   meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 15, quantizeTexcoord: 15, quantizeNormal: 8, quantizeColor: 8 })
 );
 const glb = join(OUT, `${model}.glb`);
@@ -54,11 +54,11 @@ await Promise.all(
     const png = join(from, `${g}.png`);
     // AVIF keeps full colour resolution, which WebP cannot: at the same size it
     // has no coloured blocks in the shade. The WebP is for browsers without it.
-    const avif = { quality: 80, chromaSubsampling: '4:4:4', effort: 5 };
+    const avif = { quality: 72, chromaSubsampling: '4:4:4', effort: 5 };
     const files = [
       [`${g}.avif`, (i) => i.avif(avif)],
       [`${g}-half.avif`, (i) => i.resize(info.half).avif(avif)],
-      [`${g}-half.webp`, (i) => i.resize(info.half).webp({ quality: 92, smartSubsample: true, effort: 5 })],
+      [`${g}-half.webp`, (i) => i.resize(info.half).webp({ quality: 88, smartSubsample: true, effort: 5 })],
     ];
     for (const [name, make] of files) await make(sharp(png).removeAlpha()).toFile(join(LIGHT, name));
     await rm(join(LIGHT, `${g}.webp`), { force: true });

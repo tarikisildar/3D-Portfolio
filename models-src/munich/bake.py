@@ -1,6 +1,6 @@
 """Bakes the Munich room with the tools of ../apartment/bake.py.
 
-  blender -b -P models-src/munich/bake.py -- --out DIR [--size 1536] [--samples 256]
+  blender -b -P models-src/munich/bake.py -- --out DIR [--size 2048] [--samples 1024]
       [--groups day,ceiling] [--stats] [--no-bake]
   node scripts/pack-apartment.mjs DIR munich-baked munich
 """
@@ -9,7 +9,6 @@ import os
 import sys
 
 import bpy
-import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The apartment folder first: `bake` below has to be the flat's, not this file.
@@ -30,15 +29,11 @@ LIMIT = {"day": 1.6, "dusk": 0.8}
 whole_range = kit.encode
 
 
-def encode(path, mask):
+def encode(path, rgb, mask):
     limit = LIMIT.get(os.path.basename(path)[:-4])
     if limit:
-        img = bpy.data.images.load(path)
-        px = np.empty(img.size[0] * img.size[1] * img.channels, np.float32)
-        img.pixels.foreach_get(px)
-        mask = mask * (px.reshape(*mask.shape, -1)[..., :3].max(2) <= limit)
-        bpy.data.images.remove(img)
-    return whole_range(path, mask)
+        mask = mask * (rgb.max(2) <= limit)
+    return whole_range(path, rgb, mask)
 
 
 kit.encode = encode
@@ -109,8 +104,8 @@ def main(a):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--size", type=int, default=1536)
-    p.add_argument("--samples", type=int, default=256)
+    p.add_argument("--size", type=int, default=2048)
+    p.add_argument("--samples", type=int, default=1024)
     p.add_argument("--groups", default="")
     p.add_argument("--out", required=True)
     p.add_argument("--stats", action="store_true")

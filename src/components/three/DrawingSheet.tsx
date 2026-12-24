@@ -40,8 +40,9 @@ type Props = {
 
 export function DrawingSheet({ view, drawing, note }: Props) {
   const { chapter, all } = useChapter()
-  const { stops, stop } = useTour()
-  const place = view === 'procrastinate' ? undefined : stops.find(({ id }) => id === stop)
+  const { stops, stop, inside } = useTour()
+  const visiting = inside && view !== 'procrastinate'
+  const place = visiting ? (stops.find(({ id }) => id === stop)?.label ?? 'On foot') : undefined
   const [from, to] = chapter.period
   const sheet = all.findIndex((c) => c.id === chapter.id) + 1
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -101,7 +102,7 @@ export function DrawingSheet({ view, drawing, note }: Props) {
         </div>
         <div className="sheet__cell sheet__cell--wide sheet__cell--view">
           <dt>View</dt>
-          <dd>{place?.label ?? VIEW_NAMES[view]}</dd>
+          <dd>{place ?? VIEW_NAMES[view]}</dd>
         </div>
         {drawing && (
           <div className={`sheet__cell ${styles.progress}`}>

@@ -18,16 +18,23 @@ export const NUREMBERG: Chapter = {
       paper: { label: 'Paper lamp', evening: true, sound: 'cord' },
       lantern: { label: 'Lantern', evening: true, sound: 'chain' },
       sage: { label: 'Desk lamp', evening: true, sound: 'rocker' },
-      kitchen: { label: 'Kitchen', evening: true, sound: 'rocker' },
-      hall: { label: 'Hallway', sound: 'rocker' },
-      spots: { label: 'Ceiling light', sound: 'rocker' },
+      // The lights at the ceiling have their switches where they really are;
+      // the places are those of `light_switch` in models-src/apartment/shell.py.
+      kitchen: {
+        label: 'Kitchen',
+        evening: true,
+        sound: 'rocker',
+        switch: { at: [0.752, 1.08, -2.27], facing: [-1, 0, 0] },
+      },
+      hall: { label: 'Hallway', sound: 'rocker', switch: { at: [0.228, 1.08, -0.988], facing: [0, 0, -1] } },
+      spots: { label: 'Ceiling light', sound: 'rocker', switch: { at: [-1.309, 1.08, -0.62], facing: [-1, 0, 0] } },
     },
     overview: {
-      // The living room, and the hallway with the kitchen. The hatched rooms
-      // may run out of the frame.
+      // The living room fills the frame: the wall in front of it runs out at
+      // the bottom, and the far end of the kitchen at the side.
       areas: [
-        [-5.6, -3.36, -1.16, 3.36],
-        [-1.16, -3.36, 4.42, -0.9],
+        [-5.5, -3.36, -1.16, 2.1],
+        [-1.16, -3.36, 2.6, -0.9],
       ],
       // The tops of the marker labels: `hotspot_*` in the model, plus 0.62 m.
       reach: [
@@ -37,11 +44,13 @@ export const NUREMBERG: Chapter = {
         [-4.72, 1.64, -0.45],
         [-1.55, 1.98, -2.95],
       ],
-      wide: { turn: -16, tilt: 38, fov: 28 },
-      tall: { turn: 25, tilt: 50, fov: 30 },
+      // Low and close, with a lens as wide as one's own eyes.
+      wide: { turn: -9, tilt: 30, fov: 42 },
+      tall: { turn: -12, tilt: 42, fov: 34, areas: [[-5.4, -3.36, -1.16, 2.6]] },
     },
     looks: {
       desk: 'Desk',
+      tapes: 'Cassettes',
       shelf: 'Shelf',
       window: 'Window',
       sofa: 'Sofa',
@@ -49,10 +58,12 @@ export const NUREMBERG: Chapter = {
       kitchen: 'Kitchen',
       coffee: 'Coffee corner',
     },
-    walk: 'window',
+    // Just in from the hallway, with the whole living room ahead.
+    walk: { x: -1.25, z: -1.05, heading: 236 },
     greets: { hall: 'hall' },
     weather: true,
     boombox: true,
+    tapes: ['mixtape', 'joel', 'supertramp', 'chapman', 'sting'],
     plan,
   },
   // The apartment is ~10.9m x 6.5m against Munich's ~3m square, and the model

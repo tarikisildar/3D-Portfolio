@@ -9,6 +9,7 @@ import { rigState } from '../rigState'
 import { onStageHeight } from '../stageStatus'
 import { switchLamp } from './ApartmentRoom'
 import { phaseName, type TimePreset } from './daylight'
+import { Cassettes, usePicked, usePlayer } from './Cassettes'
 import { music } from './flatObjects'
 import {
   elevationAt,
@@ -25,6 +26,7 @@ import { linkToView } from './viewLink'
 import { visit } from './visit'
 import { useWeather, type WeatherKind } from './weather'
 import styles from './FlatSheet.module.css'
+import rack from './Cassettes.module.css'
 
 /**
  * The flat's own sheet: a floor plan that is also its light switches.
@@ -43,15 +45,17 @@ type Layout = 'column' | 'wide' | 'dock'
 /** The column is 440 pixels tall; the rest is the bar, the title block and air. */
 const COLUMN_HEIGHT = 592
 const WIDE_HEIGHT = 306
+/** How much more either needs with a rack of tapes, to end above the title block. */
+const RACK = { column: 200, wide: 176 }
 const DESK_WIDTH = 1024
 /** Pixels a plan may take, so that a square room leaves space for its switches. */
 const PLAN_HEIGHT = 168
 
-const layoutNow = (): Layout => {
-  if (window.innerWidth < DESK_WIDTH || rigState.stage < WIDE_HEIGHT) return 'dock'
-  return rigState.stage < COLUMN_HEIGHT ? 'wide' : 'column'
+const layoutNow = (rack: boolean): Layout => {
+  if (window.innerWidth < DESK_WIDTH || rigState.stage < WIDE_HEIGHT + (rack ? RACK.wide : 0)) return 'dock'
+  return rigState.stage < COLUMN_HEIGHT + (rack ? RACK.column : 0) ? 'wide' : 'column'
 }
-const useLayout = () =>
+const useLayout = (rack: boolean) =>
   useSyncExternalStore<Layout>(
     (listener) => {
       const stop = onStageHeight(listener)
@@ -61,21 +65,33 @@ const useLayout = () =>
         window.removeEventListener('resize', listener)
       }
     },
-    layoutNow,
+    () => layoutNow(rack),
     () => 'column'
   )
 
 export function FlatSheet() {
   const { chapter, pending } = useChapter()
   const { lamps } = useLightStore()
-  const { stop } = useTour()
-  const layout = useLayout()
+  const { inside } = useTour()
+  const tapes = chapter.baked?.tapes
+  const layout = useLayout(Boolean(tapes))
   // Opened on one kind of stage it stays folded on the others, where it may
   // take up more than it is worth.
   const [opened, setOpened] = useState<Partial<Record<Layout, boolean>>>(() => ({
     column: visit.get('sheet-column') === 'open',
     wide: visit.get('sheet-wide') === 'open',
   }))
+  const [tab, setTab] = useState<Tab>('lamps')
+  // Spotify's player has to be in sight while there is one, so it stays when
+  // the sheet is folded, and a tape picked in the room opens the sheet at it.
+  const player = usePlayer()
+  const picked = usePicked()
+  const [seen, setSeen] = useState(picked)
+  if (picked !== seen) {
+    setSeen(picked)
+    setOpened((was) => ({ ...was, [layout]: true }))
+    setTab('tapes')
+  }
   const plan = chapter.baked?.plan
   const { phase } = useArrival()
   const ready = Boolean(chapter.baked && !pending && lamps.length && phase === 'done')
@@ -88,14 +104,15 @@ export function FlatSheet() {
   // The overview is framed around the sheet, so tell it how much is covered.
   useEffect(() => {
     const element = panel.current
-    if (!open || !element) {
+    if (!element || (!open && !docked)) {
       tour.setSheet({ left: 0, bottom: 0 })
       return
     }
     const measure = () =>
       tour.setSheet(
         docked
-          ? { left: 0, bottom: element.offsetHeight + 8 }
+          ? // Rather a corner of the flat behind the drawer than all of it tiny.
+            { left: 0, bottom: Math.min(element.offsetHeight + 8, rigState.stage * 0.45) }
           : { left: element.offsetLeft + element.offsetWidth + 16, bottom: 0 }
       )
     const observer = new ResizeObserver(measure)
@@ -104,12 +121,12 @@ export function FlatSheet() {
       observer.disconnect()
       tour.setSheet({ left: 0, bottom: 0 })
     }
-  }, [open, docked])
+  }, [open, docked, player])
 
   // Along the foot there is room for the view or for the drawer, not both.
   useEffect(() => {
-    if (stop) setOpened((was) => (was.dock ? { ...was, dock: false } : was))
-  }, [stop])
+    if (inside) setOpened((was) => (was.dock ? { ...was, dock: false } : was))
+  }, [inside])
 
   if (!ready) return null
 
@@ -122,36 +139,42 @@ export function FlatSheet() {
     )
   }
 
-  if (!open) {
-    return (
-      <>
-        <Strip ref={opener} onOpen={() => fold(false)} />
-        {docked && stop && <Places />}
-      </>
-    )
-  }
-
   const label = `${chapter.city} flat: light and viewpoints`
   const onKeyDown = (e: React.KeyboardEvent) => {
-    // The first Escape steps back from a viewpoint, the next folds the sheet.
-    if (e.key === 'Escape' && !tour.get().stop) fold(true)
+    // The first Escape steps back out of the flat, the next folds the sheet.
+    if (open && e.key === 'Escape' && !tour.get().inside) fold(true)
   }
 
-  if (docked) {
-    return (
-      <section ref={panel} className={styles.drawer} aria-label={label} onKeyDown={onKeyDown}>
-        <Drawer chapter={chapter} onClose={() => fold(true)} />
-      </section>
-    )
-  }
-
+  // One section for every form of it: a player that is moved in the page starts
+  // over, so it must keep its place while the rest around it comes and goes.
+  const sheet = open && !docked
   return (
-    <section ref={panel} className={styles.sheet} data-layout={layout} aria-label={label} onKeyDown={onKeyDown}>
-      <Clock onClose={() => fold(true)} city={chapter.city} />
-      {plan && <Plan plan={plan} chapter={chapter} />}
-      <Switches chapter={chapter} />
-      <Foot />
-    </section>
+    <>
+      {!open && <Strip ref={opener} onOpen={() => fold(false)} />}
+      {(open || (tapes && player)) && (
+        <section
+          key="sheet"
+          ref={panel}
+          className={sheet ? styles.sheet : open ? styles.drawer : rack.mini}
+          data-layout={sheet ? layout : undefined}
+          data-inside={inside || undefined}
+          aria-label={open ? label : 'Music in the flat'}
+          onKeyDown={onKeyDown}
+        >
+          {sheet && (
+            <>
+              <Clock onClose={() => fold(true)} city={chapter.city} />
+              {plan && <Plan plan={plan} chapter={chapter} />}
+              <Switches chapter={chapter} />
+            </>
+          )}
+          {open && docked && <Drawer chapter={chapter} tab={tapes || tab !== 'tapes' ? tab : 'lamps'} setTab={setTab} onClose={() => fold(true)} />}
+          {tapes && <Cassettes key="tapes" tapes={tapes} rack={sheet || (open && tab === 'tapes')} />}
+          {sheet && <Foot />}
+        </section>
+      )}
+      {!open && docked && inside && <Places />}
+    </>
   )
 }
 
@@ -296,7 +319,7 @@ const area = ([x0, z0, x1, z1]: Rect) => ({ x: x0, y: z0, width: x1 - x0, height
 
 function Plan({ plan, chapter }: { plan: FloorPlan; chapter: Chapter }) {
   const state = useLightStore()
-  const { stops, stop } = useTour()
+  const { stops, stop, inside } = useTour()
   const [hint, setHint] = useState<string | null>(null)
   const cone = useRef<SVGGElement>(null)
   const hatch = useId()
@@ -401,7 +424,7 @@ function Plan({ plan, chapter }: { plan: FloorPlan; chapter: Chapter }) {
         ))}
       </div>
       <p className={styles.hint} aria-hidden>
-        {hint ?? (stop ? 'Drag the room to look around' : stops.length ? 'Pick a spot to stand, or a lamp' : 'Pick a lamp')}
+        {hint ?? (inside ? 'Click the floor to walk, drag to look' : stops.length ? 'Pick a spot to stand, or a lamp' : 'Pick a lamp')}
       </p>
     </div>
   )
@@ -419,7 +442,7 @@ function Switches({ chapter }: { chapter: Chapter }) {
           <Switch label={lamp.label} on={isLampOn(state, lamp.id)} onClick={() => switchLamp(chapter, lamp.id)} />
         </li>
       ))}
-      {chapter.baked?.boombox && (
+      {chapter.baked?.boombox && !chapter.baked.tapes && (
         <li>
           <Switch label="Boombox" on={playing} onClick={() => music.toggle(0)} />
         </li>
@@ -505,20 +528,26 @@ const TABS = [
   { id: 'lamps', label: 'Lamps' },
   { id: 'time', label: 'Time' },
   { id: 'places', label: 'Places' },
+  { id: 'tapes', label: 'Tapes' },
 ] as const
 type Tab = (typeof TABS)[number]['id']
 
 /** The same things one at a time, in a drawer low enough to see what they do. */
-function Drawer({ chapter, onClose }: { chapter: Chapter; onClose: () => void }) {
-  const [tab, setTab] = useState<Tab>('lamps')
+function Drawer({ chapter, tab, setTab, onClose }: {
+  chapter: Chapter
+  tab: Tab
+  setTab: (tab: Tab) => void
+  onClose: () => void
+}) {
   const { stops } = useTour()
+  const has = { lamps: true, time: true, places: stops.length > 0, tapes: Boolean(chapter.baked?.tapes) }
   const outside = useOutside()
   const state = useLightStore()
   return (
     <>
       <div className={styles.tabs}>
         <div role="group" aria-label="Show">
-          {TABS.filter(({ id }) => id !== 'places' || stops.length).map(({ id, label }) => (
+          {TABS.filter(({ id }) => has[id]).map(({ id, label }) => (
             <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>
               {label}
             </button>

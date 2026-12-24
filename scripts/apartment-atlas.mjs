@@ -180,7 +180,20 @@ const xmas = (() => {
   return svg(150, 200, `${b}<text x="75" y="30" font-size="15" text-anchor="middle" fill="#f3ead6" font-family="Bradley Hand, Marker Felt, cursive">Frohe Weihnachten</text>`);
 })();
 
+/**
+ * Cards for the owner's four tapes: name, title and a colour mood, set by us.
+ * The real covers belong to others, so none of their pictures are used.
+ */
+const T = 'text-anchor="middle"';
+const tape = {
+  joel: cover(200, 330, '#d9472b', `<rect y="188" width="200" height="142" fill="#241f27"/><path d="M0 188 q50 -20 100 0 t100 0 v20 h-200 Z" fill="#241f27"/><path d="M0 232 q50 -16 100 0 t100 0" fill="none" stroke="#5a4a58" stroke-width="3"/><path d="M0 256 q50 -16 100 0 t100 0" fill="none" stroke="#4a3d49" stroke-width="3"/><g fill="#fbf3e6" ${F}><text x="14" y="50" font-size="38">BILLY</text><text x="14" y="86" font-size="38">JOEL</text><text x="186" y="294" font-size="24" text-anchor="end">STORM</text><text x="186" y="317" font-size="24" text-anchor="end">FRONT</text></g>`),
+  supertramp: cover(200, 330, '#fbf9f2', `<text x="100" y="34" font-size="15" letter-spacing="4" fill="#8a9499" ${T} font-family="Avenir Next Condensed">THE VERY BEST OF</text><g font-family="Avenir Next Condensed" font-weight="600" font-size="34" ${T}>${[...'SUPERTRAMP'].map((l, i) => `<text transform="translate(${19 + i * 18} 108) scale(.92 2.3)" fill="${['#d8432f', '#e08a2c', '#2f7a58', '#2f5ea8', '#a7407c'][i % 5]}">${l}</text>`).join('')}</g>${['#d8432f', '#e08a2c', '#2f7a58', '#2f5ea8', '#a7407c'].map((c, i) => `<path d="M${28 + i * 15} 310 V${232 - i * 6} a${72 - i * 15} ${72 - i * 15} 0 0 1 ${144 - i * 30} 0 V310" fill="none" stroke="${c}" stroke-width="9"/>`).join('')}`),
+  chapman: cover(200, 330, '#b9643f', `<rect y="214" width="200" height="116" fill="#1c1513"/><circle cx="100" cy="142" r="66" fill="#d98a5b"/><circle cx="100" cy="142" r="30" fill="#1c1513"/>${[-15, -9, -3, 3, 9, 15].map((x) => `<path d="M${100 + x} 0 V214" stroke="#f0d6b8" stroke-width="1.6"/>`).join('')}<g fill="#e08a5c" font-family="Avenir Next Condensed" font-size="31" letter-spacing="7" ${T}><text x="103" y="268">TRACY</text><text x="103" y="304">CHAPMAN</text></g>`),
+  sting: cover(200, 330, '#141416', `<circle cx="100" cy="176" r="58" fill="#e9e6df"/><circle cx="122" cy="164" r="55" fill="#141416"/><g fill="#f4f2ec" font-family="Baskerville" ${T}><text x="100" y="72" font-size="62">Sting</text><text x="100" y="284" font-size="19" letter-spacing="1.5">…NOTHING LIKE</text><text x="100" y="308" font-size="19" letter-spacing="1.5">THE SUN</text></g>`),
+};
+
 const items = {
+  ...Object.fromEntries(Object.entries(tape).map(([name, svg]) => [`tape_${name}`, [200, 330, svg]])),
   desk: [624, 300, desk],
   floral: [256, 256, floral],
   xmas: [150, 200, xmas],

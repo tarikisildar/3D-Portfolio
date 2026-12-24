@@ -58,9 +58,9 @@ export function axesFor({ turn, tilt }: OverviewAngle): Axes {
 }
 
 /** What has to be in frame, in metres of the room. */
-export function overviewPoints(overview: Overview): Vec[] {
+export function overviewPoints(overview: Overview, angle: OverviewAngle): Vec[] {
   const points: Vec[] = []
-  for (const [x0, z0, x1, z1] of overview.areas) {
+  for (const [x0, z0, x1, z1] of angle.areas ?? overview.areas) {
     for (const y of [0, CUT_HEIGHT]) points.push([x0, y, z0], [x1, y, z0], [x0, y, z1], [x1, y, z1])
   }
   // The labels stand on tall things at the back; leave them room as well.
@@ -73,7 +73,7 @@ export function overviewPoints(overview: Overview): Vec[] {
  * framed around their furniture instead of a floor area keep to `tall`.
  */
 export function anglesOf({ wide, tall, areas }: Overview) {
-  return { wide, tall, short: areas.length ? { turn: 0, tilt: 42, fov: tall.fov } : undefined }
+  return { wide, tall, short: areas.length ? { ...tall, turn: 0, tilt: 42 } : undefined }
 }
 
 /**

@@ -21,6 +21,7 @@ import { arrival } from '../arrival/arrival'
 import { reducedMotion } from '../motion'
 import { tour, useTour } from './tour'
 import { music } from './flatObjects'
+import { Walk, type Floor } from '../walk/Walk'
 
 /**
  * A room lit by baked light: the renderer for chapters with `baked` set.
@@ -41,17 +42,10 @@ const LIGHT_PATIENCE = 8000
 /** How long snow or rain keeps falling after the last movement, in seconds. */
 const FALL_SECONDS = 14
 
-/** How far the view turns to either side of a viewpoint, and up and down. */
-const LOOK_YAW = THREE.MathUtils.degToRad(60)
-const LOOK_PITCH = THREE.MathUtils.degToRad(12)
-/** Seconds a turn carries on for once it is let go. */
-const LOOK_CARRY = 0.22
 /** Milliseconds that frames stay around what can be used at a new viewpoint. */
 const MARKS_FOR = 2400
 /** --bar-h: the bar covers the top of the stage. */
 const BAR_HEIGHT = 52
-/** Pixels a pointer may wander before a click becomes a drag. */
-const DRAG_SLOP = 7
 
 type Props = {
   room: THREE.Group
@@ -83,6 +77,9 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
   const fallLeft = useRef(0)
   /** When the last drag ended. */
   const dragged = useRef(-1000)
+  const floor = useRef<Floor>(null)
+  /** The room the camera is in, by number, or -1. */
+  const [roomNumber, setRoomNumber] = useState(-1)
   const lastEye = useRef(new THREE.Vector3())
   /** The stage's own colour, as Scene3D set it. */
   const paper = useMemo(() => new THREE.Color('#ede4d6'), [])
@@ -238,15 +235,23 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
       if (e.pointerType !== 'mouse' || e.buttons || queued) return
       queued = requestAnimationFrame(() => {
         queued = 0
-        show(at(e))
+        const p = at(e)
+        show(p)
+        floor.current?.hover(p ? null : e)
       })
     }
-    const onLeave = () => show(null)
+    const onLeave = () => {
+      show(null)
+      floor.current?.hover(null)
+    }
     let hide = 0
     const onClick = (e: MouseEvent) => {
       if (performance.now() - dragged.current < 80) return
       const p = at(e)
-      if (!p) return
+      if (!p) {
+        if (live.current) floor.current?.click(e)
+        return
+      }
       const rect = canvas.getBoundingClientRect()
       const pan = ((e.clientX - rect.left) / rect.width) * 2 - 1
       if (p.target.kind === 'lamp') switchLamp(chapter, p.target.id, pan)
@@ -291,128 +296,17 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
     }
   }, [stage, gl, camera, chapter, invalidate])
 
-  // Looking around from a viewpoint: drag to turn your head, and it stays where
-  // you leave it. Vertical swipes still scroll the page.
-  const { stop } = useTour()
+  const { stop, inside } = useTour()
+
+  // Somebody is coming: the lamp of that room comes on for them after dark.
   useEffect(() => {
-    if (!stop || !stage) return
-    const canvas = gl.domElement
-    const look = rigState.look
-    const { view } = stage
-    let start: { id: number; x: number; y: number; yaw: number; pitch: number; dragging: boolean } | null = null
-    let speed = 0
-    let last = { x: 0, time: 0 }
-
-    // Not measured before there has been a drag: by then the camera has arrived.
-    let limits: { left: number; right: number } | null = null
-    const findLimits = () => {
-      if (limits) return limits
-      const { uRoomInverse } = view.uniforms
-      const eye = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld).applyMatrix4(uRoomInverse.value)
-      const ahead = camera.getWorldDirection(new THREE.Vector3()).transformDirection(uRoomInverse.value)
-      ahead.applyAxisAngle(new THREE.Vector3(0, 1, 0), -look.yaw)
-      return (limits = {
-        left: view.turnLimit(eye, ahead, 1, LOOK_YAW),
-        right: view.turnLimit(eye, ahead, -1, LOOK_YAW),
-      })
-    }
-    /** Within what there is to see; `give` is how much it yields beyond that. */
-    const hold = (yaw: number, give = 0) => {
-      const { left, right } = findLimits()
-      const inside = THREE.MathUtils.clamp(yaw, -right, left)
-      return inside + (yaw - inside) * give
-    }
-
-    const onDown = (e: PointerEvent) => {
-      if (!e.isPrimary || e.button !== 0) return
-      start = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw: look.yaw, pitch: look.pitch, dragging: false }
-    }
-    const onMove = (e: PointerEvent) => {
-      if (!start || e.pointerId !== start.id) return
-      // Let go where we could not hear it, such as outside the window.
-      if (!e.buttons) return onUp(e)
-      const dx = e.clientX - start.x
-      const dy = e.clientY - start.y
-      if (!start.dragging) {
-        if (Math.abs(dx) < DRAG_SLOP) return
-        start.dragging = true
-        speed = 0
-        last = { x: e.clientX, time: e.timeStamp }
-        canvas.setPointerCapture(e.pointerId)
-        canvas.style.cursor = 'grabbing'
-        hoverStore.set(null)
-      }
-      // The room follows the hand: one stage across turns it by what a stage shows.
-      const lens = camera as THREE.PerspectiveCamera
-      const across = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(lens.fov / 2)) * lens.aspect)
-      const rate = across / canvas.clientWidth
-      look.yaw = hold(start.yaw + dx * rate, 0.2)
-      if (e.pointerType === 'mouse') {
-        look.pitch = THREE.MathUtils.clamp(start.pitch + dy * rate, -LOOK_PITCH, LOOK_PITCH)
-      }
-      const dt = (e.timeStamp - last.time) / 1000
-      if (dt > 0.004) {
-        speed += (((e.clientX - last.x) * rate) / dt - speed) * Math.min(1, dt * 20)
-        last = { x: e.clientX, time: e.timeStamp }
-      }
-      invalidate()
-    }
-    const onUp = (e: PointerEvent) => {
-      if (!start || e.pointerId !== start.id) return
-      if (start.dragging) {
-        canvas.style.cursor = ''
-        // CameraRig eases towards this, which is all the inertia there is to it.
-        const thrown = reducedMotion() || e.timeStamp - last.time > 80 ? 0 : speed * LOOK_CARRY
-        look.yaw = hold(look.yaw + THREE.MathUtils.clamp(thrown, -0.5, 0.5))
-        invalidate()
-        // The click that follows belongs to the drag, not to a lamp under it.
-        dragged.current = performance.now()
-      }
-      start = null
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') return tour.leave()
-      const side = e.key === 'ArrowLeft' ? 1 : e.key === 'ArrowRight' ? -1 : 0
-      const typing = e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')
-      if (!side || typing || e.metaKey || e.altKey || e.ctrlKey) return
-      look.yaw = hold(look.yaw + side * 0.2)
-      e.preventDefault()
-      invalidate()
-    }
-    // Reading on is leaving, too.
-    const from = window.scrollY
-    const onScroll = () => {
-      if (window.scrollY - from > rigState.stage * 0.4) tour.leave()
-    }
-
-    canvas.style.touchAction = 'pan-y'
-    canvas.addEventListener('pointerdown', onDown)
-    canvas.addEventListener('pointermove', onMove)
-    // Until it is a drag the pointer is not captured, and may be let go over the page.
-    window.addEventListener('pointerup', onUp)
-    window.addEventListener('pointercancel', onUp)
-    window.addEventListener('keydown', onKey)
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => {
-      canvas.style.touchAction = ''
-      canvas.style.cursor = ''
-      canvas.removeEventListener('pointerdown', onDown)
-      canvas.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-      window.removeEventListener('pointercancel', onUp)
-      window.removeEventListener('keydown', onKey)
-      window.removeEventListener('scroll', onScroll)
-      look.yaw = 0
-      look.pitch = 0
-      invalidate()
-    }
-  }, [stop, stage, gl, camera, invalidate])
-
-  // Somebody is coming: the lamp of that place comes on for them after dark.
-  useEffect(() => {
-    lightStore.greet((stop && chapter.baked?.greets?.[stop]) || null)
+    const greets = chapter.baked?.greets ?? {}
+    const place = inside && stage
+      ? tour.get().stops.find(({ id, x, z }) => greets[id] && stage.view.roomAt(new THREE.Vector3(x, 0, z)) === roomNumber)
+      : undefined
+    lightStore.greet(place ? greets[place.id] : null)
     return () => lightStore.greet(null)
-  }, [stop, chapter])
+  }, [inside, roomNumber, stage, chapter])
 
   // The first time at a viewpoint, what can be used there is framed for a moment.
   useEffect(() => {
@@ -482,7 +376,7 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
   // The music belongs to the room: not over a video, not on the way elsewhere.
   useEffect(
     () => () => {
-      music.stop()
+      music.reset()
       lightStore.stopDay()
     },
     []
@@ -512,6 +406,9 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
       _eye.setFromMatrixPosition(state.camera.matrixWorld).applyMatrix4(view.uniforms.uRoomInverse.value)
     )
     if (rig.room >= 0) view.enter(rig.room)
+    // The hallway goes on round a corner that belongs to no room; there it stays
+    // the one you came from.
+    if (rig.room >= 0 && rig.room !== roomNumber) setRoomNumber(rig.room)
     const outside = chapter.baked?.weather ? weather.get() : null
     const clearing = view.stepAir(AIR[outside?.kind ?? 'clear'], dt, still || inside < 0.01)
     rig.overcast = view.windows.uAir.value.x
@@ -542,6 +439,7 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
 
     let more = moving || arriving
     if (stepMotions(motions.current, dt)) more = true
+    if (view.stepSwitches(rig, dt, still)) more = true
     if (view.effects.step(dt, state.camera, 1 - rig.night)) more = true
 
     // The stage stays put while the page scrolls over it: once it is covered,
@@ -582,12 +480,15 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
   })
 
   return (
-    <group
-      ref={extras}
-      position={chapter.transform.position}
-      scale={chapter.transform.scale}
-      rotation={chapter.transform.rotation}
-    />
+    <>
+      <group
+        ref={extras}
+        position={chapter.transform.position}
+        scale={chapter.transform.scale}
+        rotation={chapter.transform.rotation}
+      />
+      {stage && <Walk view={stage.view} chapter={chapter} floor={floor} dragged={dragged} />}
+    </>
   )
 }
 
@@ -624,7 +525,8 @@ function hintSpot(view: ApartmentView, camera: THREE.Camera, canvas: HTMLCanvasE
   const { lamps } = lightStore.get()
   const found = []
   for (const target of view.targets) {
-    if (target.kind !== 'lamp') continue
+    // A small switch on the wall is no example of a lamp.
+    if (target.kind !== 'lamp' || target.facing) continue
     const { bounds } = target
     const middle = project(bounds.getCenter(_hook))
     const top = project(bounds.getCenter(_hook).setY(bounds.max.y))

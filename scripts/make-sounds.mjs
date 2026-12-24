@@ -835,6 +835,24 @@ function tapeStop() {
   return finish(inRoom(x, 0.14), { loud: -19 })
 }
 
+/** One cassette out and another in: the lid springs up, plastic in plastic, the lid goes down. */
+function tapeSwap() {
+  const r = rng(53)
+  const x = silence(1)
+  const shell = [[820, 0.006, 0.35], [1540, 0.006, 0.5], [2700, 0.005, 0.55], [4400, 0.004, 0.4]]
+  add(x, strike(0.4, [[0.004, 0.5, 0.7], [0.05, 0.7, 0.45], [0.075, 0.25, 0.4]], tuned(DECK, 1.15), r, 0.6), 0, 0.8)
+  // The reels are loose in there, so a cassette rattles whenever it is moved.
+  const rattle = (t, count, g) => { for (let k = 0; k < count; k++) add(x, strike(0.08, [[0, r.range(0.2, 0.6), r.range(0.6, 0.95)]], tuned(shell, r.range(0.85, 1.2)), r, 0.7), t + (k + r()) * 0.022, g) }
+  rattle(0.19, 5, 0.5)
+  rattle(0.46, 4, 0.55)
+  const slide = shape(bp(noise(secs(0.16), r), 2100, 0.9), (t) => smooth(t / 0.05) * smooth((0.16 - t) / 0.05))
+  add(x, slide, 0.2, 0.05)
+  add(x, slide, 0.52, 0.07)
+  add(x, strike(0.2, [[0, 0.7, 0.7], [0.012, 0.35, 0.6]], tuned(shell, 0.8), r, 0.7), 0.67)
+  add(x, strike(0.25, [[0, 0.35, 0.3], [0.02, 1, 0.65], [0.031, 0.3, 0.7]], DECK, r, 0.7), 0.74)
+  return finish(inRoom(x, 0.13), { loud: -20 })
+}
+
 function medal() {
   const r = rng(61)
   const x = silence(1.3)
@@ -1173,6 +1191,7 @@ export const SOUNDS = {
   'lamp-cord-off': { make: () => cordSwitch(false), kbps: 128 },
   'tape-play': { make: tapePlay, kbps: 96 },
   'tape-stop': { make: tapeStop, kbps: 96 },
+  'tape-swap': { make: tapeSwap, rate: 32000, kbps: 64 },
   medal: { make: medal, kbps: 80 },
   pour: { make: pour, kbps: 64 },
   'tv-on': { make: () => tv(true), kbps: 80 },

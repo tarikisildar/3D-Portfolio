@@ -43,6 +43,7 @@ const SHOTS = {
   'lamp-cord-off': 0.8,
   'tape-play': 0.8,
   'tape-stop': 0.8,
+  'tape-swap': 0.8,
   medal: 0.7,
   pour: 0.8,
   'tv-on': 0.6,
@@ -301,13 +302,15 @@ export function play(name: ShotName, { gain = 1, pan = 0 }: { gain?: number; pan
 
 // ---------------------------------------------------------------- loops
 
-async function begin(name: LoopName) {
+/** False only when the file could not be had. */
+async function begin(name: LoopName): Promise<boolean> {
   const g = wake();
-  if (!g || playing.has(name)) return;
+  if (!g || playing.has(name)) return true;
   const buffer = await load(name, g.ctx);
+  if (!buffer) return false;
   // Things may have changed while it was downloading.
   const level = wanted.get(name);
-  if (!buffer || level === undefined || playing.has(name) || muted) return;
+  if (level === undefined || playing.has(name) || muted) return true;
 
   const spec = LOOPS[name];
   const now = g.ctx.currentTime;
@@ -327,6 +330,7 @@ async function begin(name: LoopName) {
   const offset = resumeAt.get(name) ?? 0;
   source.start(now, LOOP_PAD + offset);
   playing.set(name, { source, gain, startedAt: now, offset });
+  return true;
 }
 
 /**
@@ -334,13 +338,21 @@ async function begin(name: LoopName) {
  * music and ambience never start by themselves, so without a recent gesture
  * this does nothing. The exception is while another loop is on, so evening can
  * fade into day. With the sound off, the loop starts once it is turned on.
+ *
+ * Resolves to false, and leaves the loop off, if it was not allowed to start
+ * or could not be downloaded.
  */
-export function startLoop(name: LoopName, { gain = 1 }: { gain?: number } = {}) {
-  if (!inBrowser || (!wanted.size && !justInteracted())) return;
+export async function startLoop(name: LoopName, { gain = 1 }: { gain?: number } = {}): Promise<boolean> {
+  if (!inBrowser || (!wanted.size && !justInteracted())) return false;
   wanted.set(name, gain);
   const current = playing.get(name);
-  if (current && graph) glide(current.gain.gain, LOOPS[name].gain * gain, 0.3, graph.ctx.currentTime);
-  else void begin(name);
+  if (current && graph) {
+    glide(current.gain.gain, LOOPS[name].gain * gain, 0.3, graph.ctx.currentTime);
+    return true;
+  }
+  const ok = await begin(name).catch(() => false);
+  if (!ok) wanted.delete(name);
+  return ok;
 }
 
 /** Fade a loop out. The next startLoop carries on from the same place. */

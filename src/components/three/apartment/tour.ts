@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react'
 
 /**
- * Walking round the flat: which viewpoint the visitor has picked on the floor
- * plan, if any. Kept out of the address, because it is a glance and not a page;
- * viewLink.ts makes an address of it on request.
+ * Being in the flat rather than over it: at one of the viewpoints on the floor
+ * plan, or wherever one has walked to from there (walk/walker.ts knows where).
+ * Kept out of the address, because it is a glance and not a page; viewLink.ts
+ * makes an address of it on request.
  */
 
 export type Stop = {
@@ -15,18 +16,36 @@ export type Stop = {
   heading: number
 }
 
+/** Somewhere without a name, in metres and degrees on the floor plan. */
+export type Place = { x: number; z: number; heading: number }
+
 /** Room taken up by the sheet over the stage, in CSS pixels. */
 export type SheetSpace = { left: number; bottom: number }
 
 type TourState = {
   stops: Stop[]
+  /** In the flat, on foot. */
+  inside: boolean
+  /** The viewpoint one stands at, until one walks off. */
   stop: string | null
-  /** Asked for by a link, to go to once the room is up. */
-  asked: string | null
+  /** Where the camera was last put down: a viewpoint, or some place in between. */
+  from: string | Place | null
+  /** Counts how often it was put down, as that can be the same place twice. */
+  visits: number
+  /** Asked for by a link or an early click, to go to once the room is up. */
+  asked: string | Place | null
   sheet: SheetSpace
 }
 
-let state: TourState = { stops: [], stop: null, asked: null, sheet: { left: 0, bottom: 0 } }
+let state: TourState = {
+  stops: [],
+  inside: false,
+  stop: null,
+  from: null,
+  visits: 0,
+  asked: null,
+  sheet: { left: 0, bottom: 0 },
+}
 const listeners = new Set<() => void>()
 const set = (next: Partial<TourState>) => {
   state = { ...state, ...next }
@@ -49,10 +68,15 @@ export const tour = {
   setStops(stops: Stop[]) {
     if (stops.length || state.stops.length) set({ stops })
   },
-  go: (stop: string) => set({ stop, asked: null }),
-  ask: (stop: string | null) => set({ asked: stop }),
+  go: (stop: string) => set({ inside: true, stop, from: stop, visits: state.visits + 1, asked: null }),
+  stand: (place: Place) => set({ inside: true, stop: null, from: place, visits: state.visits + 1, asked: null }),
+  ask: (place: string | Place | null) => set({ asked: place }),
+  /** On foot, away from the viewpoint. */
+  walkOff() {
+    if (state.stop) set({ stop: null })
+  },
   leave() {
-    if (state.stop || state.asked) set({ stop: null, asked: null })
+    if (state.inside || state.asked) set({ inside: false, stop: null, from: null, asked: null })
   },
   setSheet(sheet: SheetSpace) {
     if (sheet.left !== state.sheet.left || sheet.bottom !== state.sheet.bottom) set({ sheet })

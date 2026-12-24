@@ -1,4 +1,7 @@
 import * as THREE from 'three'
+import type { FloorPlan, WallSwitchPlace } from '@/data/chapters'
+import type { Spot } from '../walk/ground'
+import { survey } from '../walk/survey'
 import type { Lightmaps } from './lightmaps'
 import type { LightRig } from './lightRig'
 import {
@@ -16,6 +19,7 @@ import { naturalWeights } from './daylight'
 import { createIdleScreen } from './idleScreens'
 import { createSheet, LABEL_OPACITY, paintLabel } from './sheet'
 import { Effects } from './effects'
+import { freeRockers, WallSwitch } from './wallSwitch'
 import { PAPER } from '../arrival/paper'
 import type { Chapter, Rect } from '@/data/chapters'
 import type { Air } from './weather'
@@ -60,6 +64,8 @@ export type Target = {
   pivot: THREE.Vector3
   /** All of it, for motions about the middle or the top. */
   bounds: THREE.Box3
+  /** On a wall: the way it looks into the room. It cannot be used from behind. */
+  facing?: THREE.Vector3
 }
 
 /** A layer no camera looks at. */
@@ -86,6 +92,9 @@ export class ApartmentView {
   private readonly meshes: { mesh: THREE.Mesh; name: string; capture: THREE.ShaderMaterial | null }[] = []
   private readonly glows: { lamp: string; bulb: boolean; color: THREE.Color; uniform: { value: THREE.Color } }[] = []
   private readonly steady: { color: THREE.Color; uniform: { value: THREE.Color } }[] = []
+  private readonly switches: WallSwitch[] = []
+  /** Every lamp's own boxes, whether it is switched there or not. */
+  private readonly fittings: { lamp: string; boxes: THREE.Box3[] }[] = []
   private readonly halos: { lamp: string; sprite: THREE.Sprite; color: THREE.Color }[] = []
   private readonly caps: { mesh: THREE.Object3D; baseY: number }[] = []
   /** Drawn on the ground, for the overview only. */
@@ -99,7 +108,7 @@ export class ApartmentView {
   /** Where they are cut when they are not: just above everything. */
   private readonly none: number
   /** Height of the ceiling, or of all there is. */
-  private readonly ceiling: number
+  readonly ceiling: number
   readonly effects: Effects
   /** How far the boombox cones are out, 0..1. */
   readonly pulse = { value: 0 }
@@ -121,7 +130,7 @@ export class ApartmentView {
     private readonly extras: THREE.Object3D,
     maps: Lightmaps,
     /** Without a plan the whole model counts as one room. */
-    { plan, cut = CUT_LOW, plainView = false }: Pick<NonNullable<Chapter['baked']>, 'plan' | 'cut' | 'plainView'> = {}
+    { plan, cut = CUT_LOW, plainView = false, lamps }: Partial<NonNullable<Chapter['baked']>> = {}
   ) {
     this.low = cut
     root.updateWorldMatrix(true, true)
@@ -151,7 +160,10 @@ export class ApartmentView {
     u.uRoomCube.value = this.cube.texture
     u.uCubeSize.value = size
 
-    this.dress(maps)
+    this.dress(
+      maps,
+      Object.fromEntries(Object.entries(lamps ?? {}).flatMap(([id, lamp]) => (lamp.switch ? [[id, lamp.switch]] : [])))
+    )
 
     const town = paintSkyline(maps.small, plainView)
     if (town) {
@@ -251,8 +263,9 @@ export class ApartmentView {
     this.uniforms.uToRoom.value.setFromMatrix4(m)
   }
 
-  private dress(maps: Lightmaps) {
+  private dress(maps: Lightmaps, places: Record<string, WallSwitchPlace>) {
     const u = this.uniforms
+    freeRockers(this.root, places)
     const cache = new Map<string, THREE.Material>()
     const boxes = new Map<string, Target>()
 
@@ -278,7 +291,9 @@ export class ApartmentView {
       } else {
         const made: Target = { key, kind, id, boxes: [box], node, pivot: new THREE.Vector3(), bounds: box }
         boxes.set(key, made)
-        this.targets.push(made)
+        if (kind === 'lamp') this.fittings.push({ lamp: id, boxes: made.boxes })
+        // One that hangs at the ceiling is switched at the wall instead.
+        if (kind !== 'lamp' || !places[id]) this.targets.push(made)
       }
       const { boxes: all, pivot } = boxes.get(key)!
       all[0].getCenter(pivot).setY(all[0].min.y)
@@ -409,7 +424,27 @@ export class ApartmentView {
       this.meshes.push({ mesh, name, capture })
     }
 
-    this.addHalos(maps)
+    const disc = this.addHalos(maps)
+    for (const [lamp, place] of Object.entries(places)) {
+      if (!maps.groups.has(lamp)) continue
+      const made = new WallSwitch(lamp, place, this.root, this.extras, disc)
+      this.switches.push(made)
+      this.disposables.push(made)
+      const { box, at, facing } = made
+      this.targets.push({ key: `lamp:${lamp}`, kind: 'lamp', id: lamp, boxes: [box], node: null, pivot: at, bounds: box, facing })
+    }
+  }
+
+  /** Tilt the switches on the walls to match their lamps. True while one is moving. */
+  stepSwitches(rig: LightRig, dt: number, still: boolean) {
+    let moving = false
+    for (const made of this.switches) {
+      const lamp = rig.lamps.get(made.lamp)
+      const dark = THREE.MathUtils.smoothstep(rig.night, 0.35, 0.8) * (1 - Math.min(1, (lamp?.brightness ?? 0) * 3))
+      // From above they are too small to be anything but specks.
+      if (made.step(dt, still, lamp?.on ?? false, dark * this.windows.uView.value)) moving = true
+    }
+    return moving
   }
 
   /**
@@ -498,7 +533,7 @@ export class ApartmentView {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = size
     const ctx = canvas.getContext('2d')
-    if (!ctx) return
+    if (!ctx) return null
     const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
     // Close to the inverse square of the distance, eased to nothing at the rim.
     for (let i = 0; i <= 16; i++) {
@@ -512,12 +547,11 @@ export class ApartmentView {
     const texture = new THREE.CanvasTexture(canvas)
     this.disposables.push(texture)
 
-    for (const target of this.targets) {
-      if (target.kind !== 'lamp') continue
-      const color = new THREE.Color(...(maps.groups.get(target.id)?.color ?? [1, 0.8, 0.6]))
+    for (const { lamp, boxes } of this.fittings) {
+      const color = new THREE.Color(...(maps.groups.get(lamp)?.color ?? [1, 0.8, 0.6]))
       // Shade and bulb of one lamp share a halo; separate fittings get their own.
       const merged: THREE.Box3[] = []
-      for (const box of target.boxes) {
+      for (const box of boxes) {
         const near = merged.find((m) => m.distanceToPoint(box.getCenter(new THREE.Vector3())) < 0.3)
         if (near) near.union(box)
         else merged.push(box.clone())
@@ -545,10 +579,11 @@ export class ApartmentView {
         this.extras.add(sprite)
         // Hanging from a ceiling, it goes with it, however low the shade comes.
         if (box.min.y > 1.9) this.high.push({ object: sprite, y: Math.max(2.2, box.min.y) })
-        this.halos.push({ lamp: target.id, sprite, color })
+        this.halos.push({ lamp, sprite, color })
         this.disposables.push(material)
       }
     }
+    return texture
   }
 
   /**
@@ -699,23 +734,19 @@ export class ApartmentView {
     })
   }
 
-  /**
-   * How far a head can turn to one side before it would be looking at a wall
-   * right in front of it, up to `most`. All in radians, `heading` in room space.
-   */
-  turnLimit(from: THREE.Vector3, heading: THREE.Vector3, side: 1 | -1, most: number) {
-    const walls = this.meshes.filter((m) => m.name === 'cut' || m.name === 'static').map((m) => m.mesh)
-    const step = THREE.MathUtils.degToRad(5)
-    const eye = _a.copy(from).applyMatrix4(this.root.matrixWorld)
-    _ray.far = 0.75 * this.root.getWorldScale(_v).x
-    let free = 0
-    for (let angle = step; angle <= most + 1e-6; angle += step) {
-      _b.copy(heading).setY(0).normalize().applyAxisAngle(_up, angle * side)
-      _ray.set(eye, _b.transformDirection(this.root.matrixWorld))
-      if (_ray.intersectObjects(walls, false).length) break
-      free = angle
-    }
-    return free
+  /** Whether anything at all stands between, for what is too small to be seen past it. */
+  isHidden(from: THREE.Vector3, to: THREE.Vector3) {
+    const a = _a.copy(from).applyMatrix4(this.root.matrixWorld)
+    const b = _b.copy(to).applyMatrix4(this.root.matrixWorld)
+    _ray.far = a.distanceTo(b)
+    _ray.set(a, b.sub(a).normalize())
+    const solid = this.meshes.filter((m) => m.capture && m.name !== 'ceiling' && m.name !== 'outside').map((m) => m.mesh)
+    return _ray.intersectObjects(solid, false).length > 0
+  }
+
+  /** Where a person fits in here, for walking about. */
+  survey(plan: FloorPlan, starts: Spot[]) {
+    return survey(this.meshes, this.uniforms.uRoomInverse.value, plan, starts)
   }
 
   dispose() {
@@ -766,7 +797,6 @@ const _frustum = new THREE.Frustum()
 const _matrix = new THREE.Matrix4()
 const _v = new THREE.Vector3()
 const _air = new THREE.Vector4()
-const _up = new THREE.Vector3(0, 1, 0)
 const _a = new THREE.Vector3()
 const _b = new THREE.Vector3()
 const _ray = new THREE.Raycaster()

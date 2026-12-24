@@ -20,6 +20,7 @@ import { FlatSheet } from './apartment/FlatSheet'
 import { HoverLabel } from './apartment/HoverLabel'
 import { Marks } from './apartment/Marks'
 import { tour, useTour } from './apartment/tour'
+import { WalkHint } from './walk/WalkHint'
 import { useSharedModel } from './ModelContext'
 import { arrival } from './arrival/arrival'
 import { pageTypeOf } from './pages'
@@ -35,7 +36,7 @@ export default function Scene3D() {
   const { active: procrastinating } = useProcrastinate()
   const { chapter } = useChapter()
   const { error, roomModel } = useSharedModel()
-  const { stop, sheet } = useTour()
+  const { inside, sheet } = useTour()
   const [drawable] = useState(hasWebGL)
   const [failed, setFailed] = useState(false)
 
@@ -119,6 +120,7 @@ export default function Scene3D() {
       {drawable && !failed && !procrastinating && <FlatSheet />}
       <Marks />
       <HoverLabel />
+      {drawable && !failed && !procrastinating && <WalkHint />}
       {/* The era selector now lives in the top bar. What is left here belongs
           to the room itself, clustered clear of the section rail — on a 390px
           screen the old row overflowed the viewport and pushed Procrastinate
@@ -126,7 +128,7 @@ export default function Scene3D() {
       <div
         className="stage-controls pointer-events-none absolute right-4 z-10 flex items-center gap-2"
         data-low={sheet.bottom > 0 || undefined}
-        data-visiting={stop !== null || undefined}
+        data-visiting={inside || undefined}
       >
         <TravelSound />
         <StageControls page={currentPage} ready={drawable && !failed && !error} />
@@ -160,10 +162,20 @@ const controlType = { fontVariationSettings: '"wdth" 100, "wght" 550' }
  * style string. They are just buttons.
  */
 function StageControls({ page, ready }: { page: PageType; ready: boolean }) {
-  const { stops, stop } = useTour()
+  const { stops, inside } = useTour()
   const { active, start, exit, nextVideo } = useProcrastinate()
   const { chapter } = useChapter()
   const router = useRouter()
+
+  // The way in and the way out take each other's place, so whoever pressed one
+  // with the keyboard finds themselves on the other.
+  const row = useRef<HTMLDivElement>(null)
+  const byKey = useRef(false)
+  useEffect(() => {
+    if (!byKey.current) return
+    byKey.current = false
+    row.current?.querySelector<HTMLElement>('[data-walk]')?.focus({ preventScroll: true })
+  }, [inside])
 
   // The video plays on a screen in the room, from this chapter's own playlist.
   // No room or no clips means there is nothing to procrastinate with.
@@ -190,22 +202,32 @@ function StageControls({ page, ready }: { page: PageType; ready: boolean }) {
   const first = chapter.baked?.walk ?? stops[0]?.id
 
   return (
-    <div className="flex gap-2">
-      {stop && (
-        <button onClick={() => tour.leave()} className={controlClass} style={controlType} data-walk>
+    <div ref={row} className="flex gap-2">
+      {inside && (
+        <button
+          onClick={(e) => {
+            byKey.current = e.detail === 0
+            tour.leave()
+          }}
+          className={controlClass} style={controlType} data-walk>
           <span aria-hidden className="mr-1.5">&larr;</span>
           {page === 'home' ? 'Back to overview' : `Back to ${VIEW_NAMES[page]}`}
         </button>
       )}
-      {!stop && page !== 'home' && (
+      {!inside && page !== 'home' && (
         <button onClick={goHome} aria-label="Back home" className={controlClass} style={controlType}>
           <span aria-hidden className="sm:mr-1.5">&larr;</span>
           {/* On a phone the arrow has to do: the row is full. */}
           <span className="hidden sm:inline">Back home</span>
         </button>
       )}
-      {!stop && ready && first && (
-        <button onClick={() => tour.ask(first)} className={controlClass} style={controlType} data-walk>
+      {!inside && ready && first && (
+        <button
+          onClick={(e) => {
+            byKey.current = e.detail === 0
+            tour.ask(first)
+          }}
+          className={controlClass} style={controlType} data-walk>
           Walk around
         </button>
       )}

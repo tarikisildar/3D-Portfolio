@@ -41,7 +41,9 @@ export type RoomObject = {
    */
   pulse?: () => number
   isActive?: () => boolean
-  /** Tells when isActive() may have changed, so that an idle room looks again. */
+  /** Whether this is the chosen one of several, such as the tape in the boombox. */
+  isOn?: () => boolean
+  /** Tells when isActive() or isOn() may have changed, so that an idle room looks again. */
   subscribe?: (listener: () => void) => () => void
   /** What it swings from, in metres of the room, if not the top of itself. Ignored in rooms where that is not near it. */
   hangsFrom?: [x: number, y: number, z: number]

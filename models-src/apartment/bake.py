@@ -1,6 +1,6 @@
 """Unwraps the flat into one lightmap, bakes every light group, exports GLB.
 
-  blender -b -P models-src/apartment/bake.py -- [--size 2048] [--samples 192]
+  blender -b -P models-src/apartment/bake.py -- [--size 3072] [--samples 1536]
       [--groups day,arc] [--out DIR] [--no-bake]
 
 Writes DIR/apartment.raw.glb, DIR/<group>.png and DIR/light.json. Then run
@@ -10,7 +10,9 @@ import argparse
 import json
 import math
 import os
+import subprocess
 import sys
+import tempfile
 import time
 
 import bpy
@@ -190,7 +192,7 @@ def join(obs, name):
     return o
 
 
-def unwrap(obs, size, a_margin=1.5, a_shape="CONCAVE"):
+def unwrap(obs, size, a_margin=2.0, a_shape="CONCAVE"):
     """One non-overlapping UV set over all objects, scaled by their density."""
     for o in obs:
         uv = o.data.uv_layers
@@ -319,31 +321,48 @@ def fill(rgb, mask):
     return np.where(mask[..., None] > 0, rgb, up)
 
 
+def scrub(size, out, halves):
+    """Take the grain out along the surfaces of the room; see clean.c."""
+    tool = os.path.join(tempfile.gettempdir(), "apartment-clean")
+    src = os.path.join(HERE, "clean.c")
+    if not os.path.exists(tool) or os.path.getmtime(tool) < os.path.getmtime(src):
+        subprocess.run(["cc", "-O3", "-ffast-math", "-o", tool, src, "-lpthread"], check=True)
+    names = [os.path.join(out, n + ".f32") for n in ("pos", "nor", *halves, "clean")]
+    subprocess.run([tool, str(size), *names], check=True)
+    px = np.fromfile(names[-1], np.float32).reshape(size, size, 4)
+    for n in names[2:]:
+        os.remove(n)
+    return px
+
+
+def inner(mask, by):
+    """Texels at least `by` away from the edge of their island."""
+    m = mask > 0
+    for _ in range(by):
+        m = m & np.roll(m, 1, 0) & np.roll(m, -1, 0) & np.roll(m, 1, 1) & np.roll(m, -1, 1)
+    return m
+
+
 CURVE = 3
 
 
-def encode(path, mask):
-    """EXR to 8 bit: cube root over a fixed range, dithered against banding.
+def encode(path, rgb, mask):
+    """Light to 8 bit: cube root over a fixed range, dithered against banding.
 
     By day the sun patches are a thousand times brighter than the hallway. A
     square root left the hallway six of the 255 steps, which showed as blocks."""
-    img = bpy.data.images.load(path)
-    w, h = img.size
-    px = np.empty(w * h * img.channels, np.float32)
-    img.pixels.foreach_get(px)
-    bpy.data.images.remove(img)
-    rgb = np.maximum(px.reshape(h, w, -1)[..., :3], 0)
+    h, w = mask.shape
+    rgb = np.maximum(rgb, 0)
     top = float(np.percentile(rgb[mask > 0].max(1), 99.7))
     v = np.clip(rgb / top, 0, 1) ** (1 / CURVE) * 255
     noise = np.random.default_rng(1).random((h, w, 1), np.float32) - 0.5
     out = np.ones((h, w, 4), np.float32)
-    out[..., :3] = np.clip(np.round(v + noise * 0.9), 0, 255) / 255
+    out[..., :3] = np.clip(np.round(v + noise * 0.6), 0, 255) / 255
     im = bpy.data.images.new("enc", w, h, is_data=True)
     im.pixels.foreach_set(out.ravel())
-    im.filepath_raw, im.file_format = path[:-4] + ".png", "PNG"
+    im.filepath_raw, im.file_format = path, "PNG"
     im.save()
     bpy.data.images.remove(im)
-    os.remove(path)
     return round(top, 5)
 
 
@@ -412,34 +431,60 @@ def bake_groups(nodes, at, a):
         sc.cycles.max_bounces = 10
         sc.cycles.diffuse_bounces = 8
         sc.cycles.glossy_bounces = 2
-        for g in a.groups or lights.GROUPS:
-            if g in lights.LAMPS and g not in at:
-                continue
-            t = time.time()
-            img = bpy.data.images.new("bake_" + g, a.size, a.size, alpha=True, float_buffer=True, is_data=True)
+        # Light focused by a lamp's metal foot is what makes sparks in the grain.
+        sc.cycles.caustics_reflective = sc.cycles.caustics_refractive = False
+        sc.cycles.sample_clamp_indirect = 3
+
+        def raw(name, kind, samples, seed=0, **how):
+            img = bpy.data.images.new("bake_" + name, a.size, a.size, alpha=True, float_buffer=True, is_data=True)
             for s in one.material_slots:
                 nt = s.material.node_tree
                 n = nt.nodes.get("BAKE") or nt.nodes.new("ShaderNodeTexImage")
                 n.name, n.image = "BAKE", img
                 nt.nodes.active = n
-            lights.enable((g,))
-            sc.cycles.samples = a.samples * (2 if g in lights.NATURAL else 1)
+            sc.cycles.samples, sc.cycles.seed = samples, seed
             select([one])
-            bpy.ops.object.bake(type="DIFFUSE")
+            bpy.ops.object.bake(type=kind, **how)
             px = np.empty(a.size * a.size * 4, np.float32)
             img.pixels.foreach_get(px)
-            px = px.reshape(a.size, a.size, 4)
+            px.tofile(os.path.join(a.out, name + ".f32"))
+            bpy.data.images.remove(img)
+
+        # Where in the room every texel is, and which way it faces.
+        raw("pos", "POSITION", 1)
+        raw("nor", "NORMAL", 1, normal_space="OBJECT")
+        for g in a.groups or lights.GROUPS:
+            if g in lights.LAMPS and g not in at:
+                continue
+            t = time.time()
+            lights.enable((g,))
+            for seed, half in enumerate(("a", "b"), 1):
+                raw(half, "DIFFUSE", a.samples // 2, seed)
+            px = scrub(a.size, a.out, ("a", "b"))
             mask = (px[..., 3] > 0.5).astype(np.float32)
-            px[..., :3], px[..., 3] = fill(px[..., :3], mask), 1
+            clean = fill(px[..., :3], mask)
+            img = bpy.data.images.new("clean_" + g, a.size, a.size, alpha=True, float_buffer=True, is_data=True)
+            px[..., :3], px[..., 3] = clean, 1
             img.pixels.foreach_set(px.ravel())
             img.update()
             path = os.path.join(a.out, g + ".exr")
+            # What is left on walls and floors is broad and faint, which is what
+            # an image denoiser is good at. Narrow pieces are kept out of it.
             denoise(img, path)
+            smooth = bpy.data.images.load(path)
+            wide = np.empty(a.size * a.size * smooth.channels, np.float32)
+            smooth.pixels.foreach_get(wide)
+            wide = wide.reshape(a.size, a.size, -1)[..., :3]
+            bpy.data.images.remove(smooth)
             bpy.data.images.remove(img)
+            os.remove(path)
+            rgb = np.where(inner(mask, 8)[..., None], wide, clean)
             col = lights.LAMPS[g][1] if g in lights.LAMPS else lights.SKY[g][0]
-            info["groups"][g] = {"range": encode(path, mask), "kind": "lamp" if g in lights.LAMPS else "natural", "color": [round(x, 3) for x in col],
+            info["groups"][g] = {"range": encode(path[:-4] + ".png", rgb, mask), "kind": "lamp" if g in lights.LAMPS else "natural", "color": [round(x, 3) for x in col],
                                  **({"at": at[g]} if g in at else {})}
             print(f"BAKE {g} {time.time() - t:.0f}s", flush=True)
+        for n in ("pos", "nor"):
+            os.remove(os.path.join(a.out, n + ".f32"))
         for o in nodes.values():
             o.hide_render = False
         bpy.data.objects.remove(one)
@@ -507,8 +552,8 @@ def export(nodes, foot, path, private_rooms=PRIVATE):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--size", type=int, default=2048)
-    p.add_argument("--samples", type=int, default=192)
+    p.add_argument("--size", type=int, default=3072)
+    p.add_argument("--samples", type=int, default=1536)
     p.add_argument("--groups", default="")
     p.add_argument("--out", required=True)
     p.add_argument("--stats", action="store_true")

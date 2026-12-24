@@ -14,7 +14,7 @@ import type { Axes, Fit, Insets, Vec } from './overview'
  */
 
 type File = [url: string, size: number]
-export type EarlyView = { fov: number; axes: Axes; heading: number }
+export type EarlyView = { fov: number; axes: Axes; points: Vec[]; heading: number }
 export type EarlyData = {
   /** The chapter this page was made for. */
   id: string
@@ -33,7 +33,6 @@ export type EarlyData = {
   wide: EarlyView
   tall: EarlyView
   short?: EarlyView
-  points: Vec[]
   /** From the drawing as it is in the HTML back to metres on the floor. */
   undo: number[]
   /** Colours of the sheet by day, at dusk and by night, as 0..255. */
@@ -191,7 +190,7 @@ export function early(data: EarlyData, tools: EarlyTools) {
     const insets = tools.overviewInsets(width)
     const view = tools.pickAngle(data, width, height, insets)
     const fov = tools.fovForAspect(view.fov, width / height)
-    const fit = tools.fitCamera(view.axes, data.points, fov, width, height, insets)
+    const fit = tools.fitCamera(view.axes, view.points, fov, width, height, insets)
     const a = tools.floorToScreen(view.axes, fit, width, height)
     const b = data.undo
     const m = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => {

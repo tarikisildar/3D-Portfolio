@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import type { Chapter, FloorPlan } from '@/data/chapters'
 import type { Shot } from '../shots'
+import type { Spot } from '../walk/ground'
+import { walker } from '../walk/walker'
 
 /** Walking pace is for eye level; anything higher than this flies. In metres. */
 const CEILING = 2.55
@@ -26,10 +28,40 @@ export function planPose(shot: Shot, chapter: Chapter) {
   return { x: at.x, z: at.z, heading: THREE.MathUtils.radToDeg(Math.atan2(facing.x, -facing.z)) }
 }
 
+/** The view of somebody standing on the plan, looking a little down. */
+export function standingShot({ x, z, heading }: { x: number; z: number; heading: number }, toWorld: THREE.Matrix4): Shot {
+  const turn = new THREE.Euler(-0.14, -THREE.MathUtils.degToRad(heading), 0, 'YXZ')
+  return {
+    position: new THREE.Vector3(x, WALKING_HEIGHT, z).applyMatrix4(toWorld),
+    quaternion: new THREE.Quaternion()
+      .setFromRotationMatrix(new THREE.Matrix4().extractRotation(toWorld))
+      .multiply(new THREE.Quaternion().setFromEuler(turn)),
+    fov: 47,
+  }
+}
+
+/** Corners cut off a path, close enough together for a curve not to stray from it. */
+function soften(corners: Spot[]) {
+  const APART = 0.3
+  const points: Spot[] = [corners[0]]
+  for (let i = 1; i < corners.length; i++) {
+    const a = corners[i - 1]
+    const b = corners[i]
+    const parts = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / APART))
+    for (let n = 1; n <= parts; n++) points.push({ x: a.x + ((b.x - a.x) * n) / parts, z: a.z + ((b.z - a.z) * n) / parts })
+  }
+  return points.map((p, i) => {
+    const [before, after] = [points[i - 1], points[i + 1]]
+    if (!before || !after) return p
+    return { x: (before.x + 2 * p.x + after.x) / 4, z: (before.z + 2 * p.z + after.z) / 4 }
+  })
+}
+
 /**
  * Finds the way between two places in the flat through its doorways, so the
- * camera never passes through a wall. Returns the points in between, in world
- * space, or null when either end is above the ceiling.
+ * camera never passes through a wall, and round the furniture if the floor has
+ * been surveyed. Returns the points in between, in world space, or null when
+ * either end is above the ceiling.
  */
 export function createRoute(plan: FloorPlan, toWorld: THREE.Matrix4) {
   const toRoom = toWorld.clone().invert()
@@ -57,6 +89,17 @@ export function createRoute(plan: FloorPlan, toWorld: THREE.Matrix4) {
     const a = from.clone().applyMatrix4(toRoom)
     const b = to.clone().applyMatrix4(toRoom)
     if (a.y > CEILING || b.y > CEILING) return null
+    // Round the furniture, once it is known where that stands.
+    const ground = walker.getGround()
+    const way = ground?.path(a, b)
+    if (ground && way) {
+      const flat = Math.hypot(b.x - a.x, b.z - a.z)
+      if (flat < 0.3) return []
+      return soften([ground.nearest(a) ?? a, ...way]).map(({ x, z }) =>
+        new THREE.Vector3(x, WALKING_HEIGHT, z).applyMatrix4(toWorld)
+      )
+    }
+
     const start = roomAt(a)
     const end = roomAt(b)
     if (start < 0 || end < 0) return null

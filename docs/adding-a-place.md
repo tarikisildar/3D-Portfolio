@@ -319,7 +319,7 @@ the example to copy, because it takes an existing `.glb`, gives it better
 materials and lamps, and bakes it with the flat's tools:
 
 ```bash
-/Applications/Blender.app/Contents/MacOS/Blender -b -P models-src/munich/bake.py -- --out /tmp/munich --samples 512
+/Applications/Blender.app/Contents/MacOS/Blender -b -P models-src/munich/bake.py -- --out /tmp/munich
 node scripts/pack-apartment.mjs /tmp/munich munich-baked munich
 ```
 

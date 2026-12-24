@@ -1,0 +1,251 @@
+/* A rack of tapes under the light switches. Its colours follow the sheet's, so
+   it is drawn in white on dark at night; only the cards keep their own. */
+
+.rack {
+  container-type: inline-size;
+  border-top: 1px solid var(--rule);
+}
+.inner {
+  padding: 8px 12px 9px;
+}
+
+/* Spotify's player needs 296 pixels to show all of itself, so a sheet with
+   tapes is that much wider: beside the tapes in the low one, below them in the
+   other. */
+section[data-layout='column']:has(.rack) {
+  width: 322px;
+}
+section[data-layout='wide']:has(.rack) {
+  grid-template-columns: 274px 296px;
+}
+[data-layout='wide'] .rack {
+  grid-column: 1 / span 2;
+}
+/* What stays of the sheet when it is folded over a player. */
+.mini {
+  pointer-events: auto;
+  position: absolute;
+  z-index: 10;
+  top: calc(var(--bar-h) + 22px + 32px + 8px);
+  left: 22px;
+  width: 322px;
+  color: var(--ink);
+  background: var(--veil-strong);
+  border: 1px solid var(--sheet-line, var(--ink));
+}
+.mini .rack,
+.mini .inner {
+  border: 0;
+}
+.mini button {
+  font: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+@media (max-width: 1023px) {
+  .mini {
+    z-index: 11;
+    top: auto;
+    bottom: 16px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: 480px;
+  }
+  /* Above the names of the places. */
+  .mini[data-inside] {
+    bottom: 70px;
+  }
+}
+
+/* Its corners are round and its colours are the album's: it stays as it is. */
+.player {
+  height: 80px;
+  margin-top: 7px;
+}
+.player iframe {
+  display: block;
+}
+.mini .player {
+  margin-top: 0;
+}
+
+.tapes {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+/* Doubled up to stand above the drawer's own rules for buttons. */
+.rack button.tape {
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  gap: 2px;
+  height: auto;
+  min-width: 0;
+  min-height: 46px;
+  padding: 2px 0 1px;
+  font-size: 0.625rem;
+  line-height: 1.2;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  font-variation-settings: "wdth" 70, "wght" 540;
+}
+.cassette {
+  display: block;
+  width: 100%;
+  max-width: 62px;
+  height: auto;
+  transition: transform 160ms ease;
+}
+.tape:hover .cassette {
+  transform: translateY(-1px);
+}
+.shell {
+  fill: var(--plaster-deep);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+.window {
+  fill: #26282b;
+  stroke: rgba(255, 255, 255, 0.35);
+  stroke-width: 0.5;
+}
+.foot {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+.reel circle {
+  fill: #f3eee3;
+}
+.reel path {
+  stroke: #26282b;
+  stroke-width: 1.3;
+}
+
+/* The one in the boombox, and whether it plays. */
+.rack button[data-in] {
+  color: var(--ink);
+  font-variation-settings: "wdth" 70, "wght" 700;
+}
+.tape > span {
+  padding: 0 1px 1px;
+  border-bottom: 2px solid transparent;
+}
+.tape[data-in] > span {
+  border-bottom-color: var(--rule);
+}
+.tape[aria-pressed="true"] > span {
+  border-bottom-color: var(--live);
+}
+.tape[data-turning] .reel {
+  animation: turn 2.4s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+/* Words on the left, what can be done about it on the right. */
+.about {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 5px;
+  font-size: 0.6875rem;
+  line-height: 1.35;
+}
+.about p {
+  margin: 0;
+}
+.title {
+  font-size: 0.75rem;
+  font-variation-settings: "wdth" 102, "wght" 620;
+}
+.note {
+  color: var(--ink-soft);
+}
+.about > .note {
+  margin-right: auto;
+}
+.rack .link {
+  flex: none;
+  max-width: 88px;
+  height: auto;
+  min-height: 24px;
+  padding: 2px 0;
+  font-size: 0.6875rem;
+  line-height: 1.35;
+  color: var(--ink);
+  text-align: left;
+  white-space: normal;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+.link:hover {
+  color: var(--live-ink);
+}
+.link:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 1px;
+}
+
+/* In the drawer, as tall as a thumb. */
+@media (max-width: 1023px) {
+  .rack .link {
+    display: flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .rack[data-player] .inner {
+    padding-bottom: 0;
+  }
+  .rack[data-player] .about {
+    margin-top: 0;
+  }
+  .rack button.tape {
+    font-size: 0.6875rem;
+  }
+}
+/* On the narrowest phones the player takes the drawer from edge to edge. */
+@container (max-width: 319px) {
+  .player {
+    margin-inline: -9px;
+  }
+}
+/* The low sheet, and tablets: the tapes on the left, the player on the right. */
+@container (min-width: 540px) {
+  .inner {
+    display: grid;
+    grid-template-columns: 1fr 296px;
+    align-items: center;
+    column-gap: 14px;
+    padding-block: 7px;
+  }
+  .about {
+    margin: 0;
+  }
+  .player {
+    grid-area: 1 / 2 / span 2;
+    margin: 0;
+  }
+  [data-player] .about {
+    grid-column: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tape[data-turning] .reel {
+    animation: none;
+  }
+  .cassette {
+    transition: none;
+  }
+}

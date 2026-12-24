@@ -23,7 +23,7 @@ import { HotspotMarkers } from './HotspotMarkers'
 import { setStageMoving } from './stageStatus'
 import { ApartmentRoom } from './apartment/ApartmentRoom'
 import { tour, useTour } from './apartment/tour'
-import { createRoute, planPose, roomToWorld } from './apartment/route'
+import { createRoute, planPose, roomToWorld, standingShot } from './apartment/route'
 import { arrival, useArrival } from './arrival/arrival'
 import {
   axesFor,
@@ -189,7 +189,7 @@ function overviewShot(
   const angle = pickAngle(anglesOf(overview), width, height, overviewInsets(width))
   const axes = axesFor(angle)
   const fov = fovForAspect(angle.fov, width / height)
-  const fit = fitCamera(axes, overviewPoints(overview), fov, width, height, overviewInsets(width, sheet))
+  const fit = fitCamera(axes, overviewPoints(overview, angle), fov, width, height, overviewInsets(width, sheet))
   const [right, up, ahead] = [axes.right, axes.up, axes.ahead].map((v) => new THREE.Vector3(...v))
 
   const toWorld = roomToWorld(chapter)
@@ -287,7 +287,7 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
   // stops, and framing the room again on each of those would never end.
   const width = useThree((s) => s.size.width)
   const height = useThree((s) => s.size.height)
-  const { stop, stops, asked, sheet } = useTour()
+  const { inside, from, visits, stops, asked, sheet } = useTour()
   const shots = useMemo(() => {
     const resolved = resolveShots(authoredShots, fallbackShots, derivedShots)
     const overview = chapter.baked?.overview
@@ -342,9 +342,14 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
     () => (chapter.baked?.plan ? createRoute(chapter.baked.plan, roomToWorld(chapter)) : undefined),
     [chapter]
   )
+  const room = useMemo(() => roomToWorld(chapter), [chapter])
+  const standing = useMemo(
+    () => (typeof from === 'string' ? looks[from] : from && standingShot(from, room)),
+    [from, looks, room]
+  )
   const activeShot = procrastinateMode
     ? shots.procrastinate
-    : (stop && looks[stop]) || shots[page]
+    : (inside && standing) || shots[page]
 
   // One arrival per room model: keyed on the loaded scene, not the chapter,
   // because the chapter switches a beat before its model has finished loading
@@ -364,7 +369,8 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
   // A link to a view of the room goes on to it once the room has arrived.
   useEffect(() => {
     if (!asked || phase !== 'done' || pending) return
-    if (stops.some(({ id }) => id === asked)) tour.go(asked)
+    // Places without a name wait for Walk.tsx to look whether one can stand there.
+    if (typeof asked === 'string' && stops.some(({ id }) => id === asked)) tour.go(asked)
   }, [asked, stops, phase, pending])
   const opening = useMemo(() => {
     const overview = chapter.baked?.overview
@@ -411,6 +417,9 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
         holdIntro={pending !== null}
         onPlaced={setPlacedKey}
         route={route}
+        onFoot={inside && !procrastinateMode && pending === null}
+        visit={visits}
+        room={room}
       />
 
       {roomModel.maps ? (
@@ -442,7 +451,7 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
           they would slide around the screen; and while travelling, where they
           would dot the overhead plan waiting under the map. They fade back in
           on arrival. */}
-      {!procrastinateMode && !cameraMoving && phase === 'done' && !pending && !stop && (
+      {!procrastinateMode && !cameraMoving && phase === 'done' && !pending && !inside && (
         <HotspotMarkers hotspots={hotspots} currentSection={page} />
       )}
 

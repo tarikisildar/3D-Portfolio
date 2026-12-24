@@ -43,7 +43,7 @@ function matrixFor(overview: NonNullable<Room['overview']>) {
   const { width, height } = REFERENCE
   const axes = axesFor(overview.wide)
   const fov = fovForAspect(overview.wide.fov, width / height)
-  const fit = fitCamera(axes, overviewPoints(overview), fov, width, height, overviewInsets(width))
+  const fit = fitCamera(axes, overviewPoints(overview, overview.wide), fov, width, height, overviewInsets(width))
   return floorToScreen(axes, fit, width, height)
 }
 
@@ -178,6 +178,7 @@ export function earlyData(chapter: Chapter): EarlyData | null {
   const view = (angle: OverviewAngle): EarlyView => ({
     fov: angle.fov,
     axes: axesFor(angle),
+    points: overviewPoints(overview, angle),
     heading: headingOf(angle, chapter),
   })
   const angles = anglesOf(overview)
@@ -218,7 +219,6 @@ export function earlyData(chapter: Chapter): EarlyData | null {
     wide: view(angles.wide),
     tall: view(angles.tall),
     short: angles.short && view(angles.short),
-    points: overviewPoints(overview),
     undo: inverse(matrixFor(overview)),
     paper: PAPER.map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))) as EarlyData['paper'],
   }

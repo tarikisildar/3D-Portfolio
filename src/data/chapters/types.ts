@@ -39,11 +39,23 @@ export type Rect = [number, number, number, number]
 /** x to the right, y up, z towards the viewer of the plan. */
 export type Metres = [x: number, y: number, z: number]
 
+/** The middle of a switch in the model, and the way it looks into the room. */
+export type WallSwitchPlace = { at: Metres; facing: Metres }
+
 /**
  * Direction to look down on a room from, in degrees. `turn` 0 stands on the
  * model's +z side, positive walks round towards -x; `tilt` 90 is a floor plan.
  */
-export type OverviewAngle = { turn: number; tilt: number; fov: number }
+export type OverviewAngle = {
+  turn: number
+  tilt: number
+  fov: number
+  /** What to fill the frame with from here, if not `areas` of the overview. */
+  areas?: Rect[]
+}
+
+/** The tapes the boombox has; see TAPES in src/components/three/apartment/flatObjects.ts. */
+export type TapeId = 'mixtape' | 'joel' | 'supertramp' | 'chapman' | 'sting'
 
 export type FloorPlan = {
   extent: Rect
@@ -118,6 +130,8 @@ export type Chapter = {
         evening?: boolean
         /** Which switch it has, for the click. */
         sound?: 'chain' | 'rocker' | 'foot' | 'cord'
+        /** For a light out of reach: it is switched here and not at the bulb. */
+        switch?: WallSwitchPlace
       }
     >
     /**
@@ -135,8 +149,8 @@ export type Chapter = {
     }
     /** Places to look from, authored as `look_<id>` cameras, with their names. */
     looks?: Record<string, string>
-    /** The one of them a walk round the flat starts at; otherwise the first. */
-    walk?: string
+    /** Where a walk round the flat starts, in metres and degrees; otherwise at the first look. */
+    walk?: { x: number; z: number; heading: number }
     /** A lamp that is lit while somebody stands there after dark, by place. */
     greets?: Record<string, string>
     /** Its windows show the weather in Nuremberg, which is what /api/weather knows. */
@@ -147,6 +161,8 @@ export type Chapter = {
     cut?: number
     /** There is an `object_boombox` that plays music. */
     boombox?: boolean
+    /** The cassettes there are for it, each but the mixtape an `object_tape_<id>`. Without them it plays the mixtape. */
+    tapes?: TapeId[]
     /** The drawing visitors find their way around with. */
     plan?: FloorPlan
   }

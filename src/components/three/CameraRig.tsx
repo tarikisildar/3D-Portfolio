@@ -9,6 +9,7 @@ import { fovForAspect } from './arrival/overview'
 import { reducedMotion } from './motion'
 import { rigState } from './rigState'
 import { onStageHeight } from './stageStatus'
+import { walker } from './walk/walker'
 
 /** Seconds of travel, before the distance term. */
 const BASE_DURATION = 1.1
@@ -69,8 +70,6 @@ const REFRAME_TURN = 0.12
 const RISE_FIRST = 0.55
 /** How far ahead the camera's attention is when standing in the room. */
 const DIVE_FOCUS = 3
-/** How quickly the view follows a drag, and comes back after it. */
-const LOOK_DAMPING = 5
 
 const WORLD_UP = new THREE.Vector3(0, 1, 0)
 const _facing = new THREE.Quaternion()
@@ -173,6 +172,12 @@ type CameraRigProps = {
    * usual. A room with a ceiling cannot be crossed over the top of its walls.
    */
   route?: (from: THREE.Vector3, to: THREE.Vector3) => THREE.Vector3[] | null
+  /** Set while inside: once in the shot the visitor walks on from there. */
+  onFoot?: boolean
+  /** Counts the times a shot was asked for, as one may walk off and want it again. */
+  visit?: number
+  /** From metres in the room to the scene, for the walker. */
+  room?: THREE.Matrix4
 }
 
 /**
@@ -201,6 +206,9 @@ export function CameraRig({
   holdIntro = false,
   onPlaced,
   route,
+  onFoot = false,
+  visit = 0,
+  room,
 }: CameraRigProps) {
   const cameraRef = useRef<THREE.PerspectiveCamera>(null)
   const invalidate = useThree((s) => s.invalidate)
@@ -235,8 +243,10 @@ export function CameraRig({
   const dive = useRef<{ from: THREE.Vector3; to: THREE.Vector3; down: boolean } | null>(null)
   /** How much a move on foot turns to face its own direction, 0..1. */
   const glance = useRef(0)
-  /** Where the visitor has turned their head to, by dragging. */
-  const turned = useRef({ yaw: 0, pitch: 0 })
+  /** What the last move was for. */
+  const errand = useRef({ onFoot: false, visit: 0 })
+  const foot = useRef({ onFoot, room })
+  foot.current = { onFoot, room }
   /** True while playing the arrival, which follows its own landing curve. */
   const landing = useRef(false)
   /** Key of the last room the arrival played for. */
@@ -331,6 +341,14 @@ export function CameraRig({
     const camera = cameraRef.current
     if (!camera) return
     let wait = 0
+
+    // The window changed shape around somebody who is walking: no reason to move.
+    const same = errand.current.visit === visit && errand.current.onFoot === onFoot
+    errand.current = { onFoot, visit }
+    if (walker.isOn()) {
+      if (same && onFoot && shot === to.current) return
+      walker.release()
+    }
 
     // A new room has just been put in place: descend into it from above.
     if (intro && intro.key !== introKey.current) {
@@ -458,7 +476,7 @@ export function CameraRig({
     if (walk.current) {
       duration.current = THREE.MathUtils.clamp(walk.current.getLength() * WALK_SECONDS_PER_UNIT + 0.9, 1.4, MAX_WALK)
       // Around a corner you look where you are going; across a room you do not.
-      glance.current = steps && steps.length > 1 ? 1 : 0
+      glance.current = walk.current.getLength() > distance * 1.12 ? 1 : 0
     } else if (route && from.current.quaternion.angleTo(shot.quaternion) < REFRAME_TURN) {
       apexY.current = null
       duration.current = REFRAME_SECONDS
@@ -484,10 +502,16 @@ export function CameraRig({
     animating.current = true
     notify.current?.(true)
     invalidate()
-  }, [shot, immediate, invalidate, aspect, intro, opening, holdIntro, route])
+  }, [shot, immediate, invalidate, aspect, intro, opening, holdIntro, route, onFoot, visit])
 
   // Make sure the render loop is not left pinned open if we unmount mid-move.
-  useEffect(() => () => notify.current?.(false), [])
+  useEffect(
+    () => () => {
+      notify.current?.(false)
+      walker.release()
+    },
+    []
+  )
 
   useFrame((_, delta) => {
     const camera = cameraRef.current
@@ -608,6 +632,12 @@ export function CameraRig({
       }
     }
 
+    if (!animating.current && foot.current.onFoot && foot.current.room) {
+      if (!walker.isOn()) walker.take(pose, foot.current.room, aspect)
+      if (walker.step(step)) invalidate()
+      walker.write(pose)
+    }
+
     // Compose for the part of the canvas the page leaves in view: a camera with
     // that shape, whose picture simply carries on below it. The canvas itself
     // never changes size, so nothing is reallocated or stretched on the way.
@@ -632,9 +662,11 @@ export function CameraRig({
 
     // Ease the drift towards the scroll position. Keep asking for frames
     // until it arrives: the loop idles on demand otherwise.
-    drift.current = THREE.MathUtils.damp(drift.current, driftTarget.current, DRIFT_DAMPING, step)
-    if (Math.abs(drift.current - driftTarget.current) < 1e-4) {
-      drift.current = driftTarget.current
+    // Not on foot: it would push one through the furniture.
+    const drifted = foot.current.onFoot ? 0 : driftTarget.current
+    drift.current = THREE.MathUtils.damp(drift.current, drifted, DRIFT_DAMPING, step)
+    if (Math.abs(drift.current - drifted) < 1e-4) {
+      drift.current = drifted
     } else {
       invalidate()
     }
@@ -655,21 +687,6 @@ export function CameraRig({
       .applyQuaternion(yaw)
       .add(pivot)
     camera.quaternion.copy(yaw).multiply(pose.quaternion)
-
-    // The head turns on the spot: yaw about the vertical, then pitch.
-    const head = turned.current
-    head.yaw = THREE.MathUtils.damp(head.yaw, rigState.look.yaw, LOOK_DAMPING, step)
-    head.pitch = THREE.MathUtils.damp(head.pitch, rigState.look.pitch, LOOK_DAMPING, step)
-    if (Math.abs(head.yaw - rigState.look.yaw) + Math.abs(head.pitch - rigState.look.pitch) < 1e-4) {
-      head.yaw = rigState.look.yaw
-      head.pitch = rigState.look.pitch
-    } else {
-      invalidate()
-    }
-    if (head.yaw !== 0 || head.pitch !== 0) {
-      camera.quaternion.premultiply(yaw.setFromAxisAngle(WORLD_UP, head.yaw))
-      camera.quaternion.multiply(_facing.setFromAxisAngle(scratchUp.current.set(1, 0, 0), head.pitch))
-    }
   })
 
   return (
