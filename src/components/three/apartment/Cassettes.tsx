@@ -82,7 +82,10 @@ export function Cassettes({ tapes, rack, apart = false, onAlbum }: Props) {
           {!spotify ? (
             <MixtapeNote deck={deck} muted={muted} brief={apart} />
           ) : apart ? (
-            <p className={styles.note}>{PREVIEWS}</p>
+            <>
+              <p className={styles.note}>{previews()}</p>
+              <AlbumLink tape={deck.tape} />
+            </>
           ) : (
             <AlbumNote deck={deck} />
           )}
@@ -163,10 +166,33 @@ function MixtapeNote({ deck, muted, brief }: { deck: Deck; muted: boolean; brief
   )
 }
 
-const PREVIEWS = 'Previews here, maybe more with a Spotify login.'
+/**
+ * Whole songs are for those who are logged in, but never on a phone or in
+ * Safari: the player goes by the browser's name there, whoever is listening.
+ */
+function previews() {
+  const { userAgent } = navigator
+  if (/Mobi|Android/i.test(userAgent)) return 'On phones Spotify only plays previews here.'
+  if (/Safari/.test(userAgent) && !/Chrom|Edg/.test(userAgent)) return 'In Safari Spotify only plays previews here.'
+  return 'Previews here, maybe more with a Spotify login.'
+}
+
+function AlbumLink({ tape }: { tape: TapeId }) {
+  const { artist, spotify } = TAPES[tape]
+  return (
+    <a
+      className={styles.link}
+      href={`https://open.spotify.com/album/${spotify}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Open the ${artist} album on Spotify`}
+    >
+      Open the album
+    </a>
+  )
+}
 
 function AlbumNote({ deck: { tape, trouble }, ejects = true }: { deck: Deck; ejects?: boolean }) {
-  const { artist, spotify } = TAPES[tape]
   return (
     <>
       <p className={styles.note} aria-live="polite">
@@ -176,19 +202,9 @@ function AlbumNote({ deck: { tape, trouble }, ejects = true }: { deck: Deck; eje
             ? 'Press play in the player.'
             : trouble === 'muted'
               ? 'Sound is off.'
-              : PREVIEWS}
+              : previews()}
       </p>
-      {trouble === 'lost' && (
-        <a
-          className={styles.link}
-          href={`https://open.spotify.com/album/${spotify}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`Open the ${artist} album on Spotify`}
-        >
-          Open the album
-        </a>
-      )}
+      {trouble === 'lost' && <AlbumLink tape={tape} />}
       {trouble === 'muted' && (
         <button
           type="button"
