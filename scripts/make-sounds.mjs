@@ -853,6 +853,25 @@ function tapeSwap() {
   return finish(inRoom(x, 0.13), { loud: -20 })
 }
 
+/** The same in two halves, for a hand one can see: the lid springs up and the reels rattle. */
+function tapeOpen() {
+  const r = rng(54)
+  const x = silence(0.5)
+  const shell = [[820, 0.006, 0.35], [1540, 0.006, 0.5], [2700, 0.005, 0.55], [4400, 0.004, 0.4]]
+  add(x, strike(0.4, [[0.004, 0.5, 0.7], [0.05, 0.7, 0.45], [0.075, 0.25, 0.4]], tuned(DECK, 1.15), r, 0.6), 0, 0.8)
+  for (let k = 0; k < 4; k++) add(x, strike(0.08, [[0, r.range(0.2, 0.6), r.range(0.6, 0.95)]], tuned(shell, r.range(0.85, 1.2)), r, 0.7), 0.24 + (k + r()) * 0.022, 0.4)
+  return finish(inRoom(x, 0.13), { loud: -21 })
+}
+/** The tape touches down, and the lid goes to. */
+function tapeShut() {
+  const r = rng(55)
+  const x = silence(0.55)
+  const shell = [[820, 0.006, 0.35], [1540, 0.006, 0.5], [2700, 0.005, 0.55], [4400, 0.004, 0.4]]
+  add(x, strike(0.2, [[0, 0.7, 0.7], [0.012, 0.35, 0.6]], tuned(shell, 0.8), r, 0.7), 0.004)
+  add(x, strike(0.3, [[0, 0.35, 0.3], [0.02, 1, 0.65], [0.031, 0.3, 0.7]], DECK, r, 0.7), 0.2)
+  return finish(inRoom(x, 0.13), { loud: -20 })
+}
+
 function medal() {
   const r = rng(61)
   const x = silence(1.3)
@@ -1299,6 +1318,8 @@ export const SOUNDS = {
   'tape-play': { make: tapePlay, kbps: 96 },
   'tape-stop': { make: tapeStop, kbps: 96 },
   'tape-swap': { make: tapeSwap, rate: 32000, kbps: 64 },
+  'tape-open': { make: tapeOpen, rate: 32000, kbps: 64 },
+  'tape-shut': { make: tapeShut, rate: 32000, kbps: 64 },
   medal: { make: medal, kbps: 80 },
   pour: { make: pour, kbps: 64 },
   'tv-on': { make: () => tv(true), kbps: 80 },

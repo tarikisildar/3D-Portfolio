@@ -25,7 +25,7 @@ const hasPlayer = () => Boolean(TAPES[music.get().tape].spotify)
 /** Goes up whenever a tape was picked in the room rather than here. */
 export const usePicked = () => useSyncExternalStore(music.subscribe, () => music.get().picked, () => 0)
 
-const small = () => preload('tape-stop', 'tape-swap', 'tape-play')
+const small = () => preload('tape-stop', 'tape-open', 'tape-shut', 'tape-play')
 
 export function Cassettes({ tapes, rack }: { tapes: TapeId[]; rack: boolean }) {
   const deck = useDeck()

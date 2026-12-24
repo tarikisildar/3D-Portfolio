@@ -74,6 +74,12 @@ export const NUREMBERG: Chapter = {
     weather: true,
     boombox: true,
     tapes: ['mixtape', 'joel', 'supertramp', 'chapman', 'sting'],
+    deck: {
+      at: [-2.01, 0.75, -2.995],
+      turn: 5,
+      light: [-2.0, 0.75, -2.45],
+      cases: { joel: -9, supertramp: -3, chapman: -8, sting: -6 },
+    },
     plan,
   },
   // The apartment is ~10.9m x 6.5m against Munich's ~3m square, and the model

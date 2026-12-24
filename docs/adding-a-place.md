@@ -344,6 +344,7 @@ Then add `baked` to the chapter, next to `model`. Only the first two are needed:
 | `weather` | Real weather in the windows. Knows only Nuremberg (`src/app/api/weather`) |
 | `plainView` | An ordinary town outside, without the castle and church towers |
 | `boombox` | The room has an `object_boombox` that plays music |
+| `deck` | Where that boombox stands, so its door opens and the cassettes go in (`tapeDeck.ts`) |
 
 All of them are described in `src/data/chapters/types.ts`. When you have moved
 furniture, change the `plan` too, or the drawing no longer matches the room.

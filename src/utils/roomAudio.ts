@@ -47,6 +47,8 @@ const SHOTS = {
   'tape-play': 0.8,
   'tape-stop': 0.8,
   'tape-swap': 0.8,
+  'tape-open': 0.8,
+  'tape-shut': 0.8,
   medal: 0.7,
   pour: 0.8,
   'tv-on': 0.6,

@@ -181,6 +181,17 @@ export type Chapter = {
     boombox?: boolean
     /** The cassettes there are for it, each but the mixtape an `object_tape_<id>`. Without them it plays the mixtape. */
     tapes?: TapeId[]
+    /**
+     * Where that boombox stands, so that its door can open: the middle of its
+     * foot, the degrees it is turned by, a free spot on the table in front of it
+     * that tells the light, and the degrees each cassette's case is turned by.
+     */
+    deck?: {
+      at: [number, number, number]
+      turn: number
+      light: [number, number, number]
+      cases: Partial<Record<TapeId, number>>
+    }
     /** The drawing visitors find their way around with. */
     plan?: FloorPlan
   }

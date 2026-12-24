@@ -66,7 +66,12 @@ export class Look {
     maps: Lightmaps,
     root: THREE.Object3D,
     /** The middle of where things stand, on the worktop. */
-    at: THREE.Vector3
+    at: THREE.Vector3,
+    /**
+     * What falls on that spot falls everywhere, for things that travel over
+     * places where something baked stands: under it the worktop is black.
+     */
+    private readonly even = false
   ) {
     this.packed = maps.packed
     this.uniforms = {
@@ -103,7 +108,8 @@ export class Look {
     const [dx, dz] = [0.16, 0.1]
     const spots = [new THREE.Vector2(at.x, at.z), new THREE.Vector2(at.x + dx, at.z), new THREE.Vector2(at.x, at.z + dz)]
     const [o, a, b] = spots.map((p) => look(new THREE.Vector3(p.x, at.y + 0.02, p.y), new THREE.Vector3(0, -1, 0)))
-    if (o && a && b) {
+    if (o && this.even) this.uniforms.uTop.value.set(0, 0, o.x, 0, 0, o.y, 0, 0, 1)
+    else if (o && a && b) {
       const [ux, vx] = [(a.x - o.x) / dx, (a.y - o.y) / dx]
       const [uz, vz] = [(b.x - o.x) / dz, (b.y - o.y) / dz]
       this.uniforms.uTop.value.set(ux, uz, o.x - ux * at.x - uz * at.z, vx, vz, o.y - vx * at.x - vz * at.z, 0, 0, 1)

@@ -46,10 +46,16 @@ const EMPTY_HANDED = { tape: 'mixtape', on: false, trouble: null } as const
 /** Milliseconds from the stop button to the lid, and from there to play. */
 const LID = 180
 const SWAP = 880
+/** Longest wait for the door, should the room not be drawn meanwhile. */
+const SLOW = 4500
 
 let deck: Deck = { ...EMPTY_HANDED, tries: 0, picked: 0 }
 /** The hands changing the tape. */
 let steps: number[] = []
+/** The boombox in the room, whose door has to shut first; see tapeDeck.ts. */
+let hands: { isAtWork: () => boolean } | null = null
+/** Where the press on the play button will be heard from, once that has happened. */
+let waiting: number | null = null
 /** Spotify's, while there is an album in the boombox and a panel to show it. */
 let player: Player | null = null
 let playerReady = false
@@ -63,6 +69,7 @@ function turn(next: Partial<Deck>) {
 function handsOff() {
   for (const step of steps) window.clearTimeout(step)
   steps = []
+  waiting = null
 }
 
 /** The visitor has seen, in the panel, that the albums come from Spotify. */
@@ -135,14 +142,34 @@ export const music = {
     const lid = deck.on ? LID : 0
     if (deck.on) play('tape-stop', { pan })
     music.stop()
+    const seen = hands?.isAtWork()
     turn({ tape, on: true, tries: deck.tries + 1 })
     if (isAlbum() && isMuted()) return turn({ on: false, trouble: 'muted' })
     // The hands are slower than most downloads.
-    preload('tape-swap', 'tape-play', ...(isAlbum() ? [] : (['boombox-loop'] as const)))
+    preload('tape-play', ...(isAlbum() ? [] : (['boombox-loop'] as const)))
+    if (seen) {
+      waiting = pan
+      steps = [window.setTimeout(() => music.seated(true), SLOW)]
+      return
+    }
     steps = [
       window.setTimeout(() => play('tape-swap', { pan }), lid),
       window.setTimeout(() => press(pan), lid + SWAP),
     ]
+  },
+  /** Somebody else shows the tapes being changed, and calls seated() when it is done. */
+  handTo(deck: { isAtWork: () => boolean }) {
+    hands = deck
+    return () => {
+      if (hands === deck) hands = null
+    }
+  },
+  /** The tape is in and the door is shut. */
+  seated(late = false) {
+    if (waiting === null) return
+    const pan = waiting
+    handsOff()
+    if (deck.on || late) press(pan)
   },
   /** The same from the room, where the player may not be in sight yet. */
   pick(tape: TapeId, pan = 0) {
@@ -223,10 +250,11 @@ registerRoomObject('boombox', {
 for (const [id, { artist, album, spotify }] of Object.entries(TAPES) as [TapeId, Tape][]) {
   registerRoomObject(`tape_${id}`, {
     label: spotify ? `${artist}: ${album}, on Spotify` : artist,
-    onApproach: () => preload('tape-stop', 'tape-swap', 'tape-play'),
+    onApproach: () => preload('tape-stop', 'tape-open', 'tape-shut', 'tape-play'),
     onActivate: ({ pan, move }) => {
       music.pick(id, pan)
-      move('hop')
+      // Still in its case: a finger has only asked what this is.
+      if (music.get().tape !== id) move('hop')
     },
     isOn: () => music.get().tape === id,
     subscribe: music.subscribe,

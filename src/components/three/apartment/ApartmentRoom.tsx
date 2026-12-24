@@ -21,6 +21,7 @@ import { reducedMotion } from '../motion'
 import { tour, useTour } from './tour'
 import { music } from './flatObjects'
 import { Walk, type Floor } from '../walk/Walk'
+import { TapeDeck } from './tapeDeck'
 import { LookRound } from '../walk/LookRound'
 import { reach } from '../walk/reach'
 import { useBrew } from '../brew/brewStore'
@@ -78,6 +79,7 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive, watchin
   const motions = useRef(new Map<string, Moving>())
   const lastCapture = useRef(0)
   const fallLeft = useRef(0)
+  const deck = useRef<TapeDeck | null>(null)
   /** When the last drag ended. */
   const dragged = useRef(-1000)
   const floor = useRef<Floor>(null)
@@ -114,6 +116,9 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive, watchin
       await rig.request(LightRig.needed(maps, lightStore.get()))
       await whenStageSettles({ startWithin: 300 })
       await idle()
+      if (cancelled) return
+      deck.current = TapeDeck.in(view, maps, room, holder, chapter)
+      if (deck.current) invalidate()
       if (maps.coarse) {
         await maps.sharpen()
         rig.recompose()
@@ -150,6 +155,8 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive, watchin
       setStage(null)
       hoverStore.set(null)
       lightStore.setDark(false)
+      deck.current?.dispose(gl)
+      deck.current = null
       view.dispose()
     }
   }, [gl, get, room, maps, chapter, invalidate])
@@ -451,6 +458,8 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive, watchin
       if (target.id === 'boombox') view.pulse.value = swell
       if (active) more = true
     }
+
+    if (deck.current?.step(dt, still)) more = true
 
     // Snow and rain fall while you are looking and a little longer. Then they
     // thin out, and only after that does the clock stop: a window nobody is
