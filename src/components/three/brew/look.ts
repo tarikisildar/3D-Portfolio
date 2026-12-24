@@ -250,6 +250,20 @@ export class Look {
     return material
   }
 
+  /** For what is lit like the worktop but is no surface: how bright that is, as `lit()` in a vertex shader. */
+  get air() {
+    return {
+      uniforms: { uAtlas: this.uniforms.uAtlas, uTop: this.uniforms.uTop, uRoomInverse: this.room.uRoomInverse, uExposure: this.room.uExposure },
+      glsl: `${glsl(this.packed)}
+        uniform mat4 uRoomInverse; uniform float uExposure;
+        vec3 lit() {
+          vec3 at = (uRoomInverse * modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+          vec3 light = atlas((uTop * vec3(at.xz, 1.0)).xy) * uExposure;
+          return min(vec3(1.0), light * 1.6);
+        }`,
+    }
+  }
+
   keep<T extends { dispose(): void }>(thing: T) {
     this.disposables.push(thing)
     return thing

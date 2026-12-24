@@ -227,6 +227,8 @@ export class Sim {
     this.carry = this.tip = 0
     this.carried = false
     this.wanted = 0
+    // Every round starts in the middle.
+    if (stage === 'first' || stage === 'second') this.aim.x = this.aim.y = 0
     if (stage === 'bloom') {
       this.happened.push('tare')
       this.aim.x = this.aim.y = this.at.x = this.at.y = 0

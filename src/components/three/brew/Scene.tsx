@@ -5,7 +5,6 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Chapter } from '@/data/chapters'
 import type { ApartmentView } from '../apartment/apartmentView'
-import type { LightRig } from '../apartment/lightRig'
 import type { Lightmaps } from '../apartment/lightmaps'
 import { reducedMotion } from '../motion'
 import { rigState } from '../rigState'
@@ -20,10 +19,10 @@ import { Table } from './table'
  */
 const PLACE = new THREE.Vector3(1.17, 0.905, -1.42)
 
-type Props = { view: ApartmentView; rig: LightRig; maps: Lightmaps; room: THREE.Object3D; chapter: Chapter }
+type Props = { view: ApartmentView; maps: Lightmaps; room: THREE.Object3D; chapter: Chapter }
 
 /** The things on the worktop, stepped while there is something to see. */
-export function Scene({ view, rig, maps, room, chapter }: Props) {
+export function Scene({ view, maps, room, chapter }: Props) {
   const holder = useRef<THREE.Group>(null)
   const invalidate = useThree((s) => s.invalidate)
   const get = useThree((s) => s.get)
@@ -67,7 +66,7 @@ export function Scene({ view, rig, maps, room, chapter }: Props) {
     // Read on, and it waits: nothing is drawn under a page.
     if (window.scrollY > rigState.stage) return
     const eye = table.root.worldToLocal(_eye.setFromMatrixPosition(state.camera.matrixWorld))
-    if (session.step(delta, eye, 1 - rig.night, reducedMotion())) invalidate()
+    if (session.step(delta, eye, reducedMotion())) invalidate()
   })
 
   const { position, scale, rotation } = chapter.transform

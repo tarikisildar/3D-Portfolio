@@ -137,10 +137,10 @@ class Steam {
   constructor(parent: THREE.Object3D, look: Look, private readonly width: number, private readonly height: number) {
     this.material = look.keep(
       new THREE.ShaderMaterial({
-        uniforms: { uNow: { value: 0 }, uAmount: { value: 0 }, uDay: { value: 1 } },
-        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        uniforms: { ...look.air.uniforms, uNow: { value: 0 }, uAmount: { value: 0 } },
+        vertexShader: `${look.air.glsl} varying vec2 vUv; varying vec3 vLit; void main() { vUv = uv; vLit = lit(); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: /* glsl */ `
-          varying vec2 vUv; uniform float uNow; uniform float uAmount; uniform float uDay;
+          varying vec2 vUv; varying vec3 vLit; uniform float uNow; uniform float uAmount;
           float wisp(float x, float y, float phase) {
             float bend = sin(y * 6.0 - uNow * 2.1 + phase) * 0.15 * y + sin(y * 12.0 - uNow * 3.0 + phase * 2.0) * 0.05 * y;
             float d = (x - bend) / (0.05 + 0.15 * y);
@@ -152,7 +152,7 @@ class Steam {
             float body = wisp(x + 0.05, y, 0.0) + 0.7 * wisp(x - 0.07, y, 2.4);
             float thick = clamp(body * smoothstep(0.0, 0.12, y) * pow(1.0 - y, 1.4), 0.0, 1.0) * uAmount;
             vec3 shade = mix(vec3(0.5, 0.52, 0.55), vec3(1.0), smoothstep(0.05, 0.5, thick));
-            gl_FragColor = vec4(shade * mix(vec3(0.94, 0.88, 0.8), vec3(1.0), uDay), thick * 0.7);
+            gl_FragColor = vec4(shade * vLit, thick * 0.7);
           }`,
         transparent: true,
         depthWrite: false,
@@ -165,15 +165,14 @@ class Steam {
     this.mesh.visible = false
     parent.add(this.mesh)
   }
-  step(at: THREE.Vector3, amount: number, face: number, day: number, now: number, dt: number) {
+  step(at: THREE.Vector3, amount: number, face: number, now: number, dt: number) {
     this.amount = damp(this.amount, amount, 1.6, dt)
     this.mesh.visible = this.amount > 0.02
     this.mesh.position.copy(at)
     this.mesh.rotation.y = face
-    const { uNow, uAmount, uDay } = this.material.uniforms
+    const { uNow, uAmount } = this.material.uniforms
     uNow.value = now
     uAmount.value = this.amount
-    uDay.value = day
   }
 }
 
@@ -185,7 +184,7 @@ const VIEWS: Record<string, View> = {
   bench: { at: [0.0, 0.133, -0.04], size: [0.5, 0.43], turn: -5, tilt: 34 },
   set: { at: [0.03, 0.16, 0.01], size: [0.37, 0.36], turn: 4, tilt: 30 },
   pour: { at: [0.012, 0.242, 0.0], size: [0.21, 0.185], turn: 8, tilt: 55 },
-  serve: { at: [0.0, 0.15, 0.0], size: [0.27, 0.33], turn: 8, tilt: 24 },
+  serve: { at: [0.0, 0.155, 0.0], size: [0.28, 0.39], turn: 8, tilt: 24 },
 }
 export const viewFor = (stage: Stage): View => {
   if (stage === 'weigh') return VIEWS.weigh
@@ -543,7 +542,7 @@ export class Table {
     return this.crankAt
   }
 
-  update(sim: Sim, dt: number, { eye, day, still }: { eye: THREE.Vector3; day: number; still: boolean }) {
+  update(sim: Sim, dt: number, { eye, still }: { eye: THREE.Vector3; still: boolean }) {
     const now = (this.now += dt)
     const { stage } = sim
     const first = !this.settled
@@ -708,7 +707,7 @@ export class Table {
 
     // ---- steam, always turned to whoever looks
     const steam = (i: number, at: THREE.Vector3, amount: number) =>
-      this.steams[i].step(at, still || asleep ? 0 : amount, Math.atan2(eye.x - at.x, eye.z - at.z), day, now, dt)
+      this.steams[i].step(at, still || asleep ? 0 : amount, Math.atan2(eye.x - at.x, eye.z - at.z), now, dt)
     const hot = smoothstep(sim.temperature, 70, 98)
     steam(0, _a.set(kettle.group.position.x + 0.07, kettle.group.position.y + 0.235, kettle.group.position.z + 0.035), past('grind', 'heat', 'fill') ? hot * (sim.heating ? 1 : 0.55) : 0)
     steam(1, _a.set(0, PLATE + POINT + 0.085, 0), brewing && sim.water > 5 ? (stage === 'done' ? 0.25 : 0.6) : 0)

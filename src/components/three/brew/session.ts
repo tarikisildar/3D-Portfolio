@@ -278,7 +278,7 @@ export class Session {
   // ------------------------------------------------------------------- frames
 
   /** Steps everything; false once nothing moves any more. */
-  step(delta: number, eye: THREE.Vector3, day: number, still: boolean) {
+  step(delta: number, eye: THREE.Vector3, still: boolean) {
     const { sim, table, grip } = this
     if (!table) return false
     const dt = Math.min(delta, 0.1)
@@ -307,7 +307,7 @@ export class Session {
     const n = Math.ceil(dt / 0.034)
     let moving = false
     for (let i = 0; i < n; i++) moving = sim.step(dt / n) || moving
-    table.update(sim, dt, { eye, day, still })
+    table.update(sim, dt, { eye, still })
     this.sounds.step(sim, this.now)
     this.frame()
 

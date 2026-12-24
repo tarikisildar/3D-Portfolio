@@ -490,7 +490,7 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
         rotation={chapter.transform.rotation}
       />
       {stage && <Walk view={stage.view} chapter={chapter} floor={floor} dragged={dragged} />}
-      {stage && brewing && brewGame && <brewGame.Scene {...stage} maps={maps} room={room} chapter={chapter} />}
+      {stage && brewing && brewGame && <brewGame.Scene view={stage.view} maps={maps} room={room} chapter={chapter} />}
     </>
   )
 }
