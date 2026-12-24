@@ -136,6 +136,24 @@
   animation: hotspot-in 320ms ease-out both;
 }
 
+/* Hanging below its object instead. */
+.hotspot[data-below] {
+  flex-direction: column-reverse;
+  transform: translateY(calc(50% - 5.5px));
+}
+
+/* No room for the tag without covering another: the ring stays, and brings it
+   back for the pointer or the keyboard. */
+.hotspot[data-bare] {
+  pointer-events: none;
+}
+.hotspot[data-bare] .hotspot__ring {
+  pointer-events: auto;
+}
+.hotspot[data-bare]:not(:hover, :focus-visible) :is(.hotspot__label, .hotspot__stem) {
+  opacity: 0;
+}
+
 /* Markers are unmounted while the camera moves, so each arrival fades them
    back in rather than popping them. */
 @keyframes hotspot-in {
@@ -163,7 +181,8 @@
 
 .hotspot__stem {
   width: 1px;
-  height: 12px;
+  /* Longer where the tag has to clear another one; see HotspotMarkers. */
+  height: calc(12px + var(--lift, 0px));
   background: var(--ink);
   opacity: 0.55;
 }
@@ -312,6 +331,23 @@
   transform: rotate(var(--sheet-heading, 0deg));
 }
 
+/* The buttons over the stage. On a phone the walk round the flat has its own
+   row along the foot, with the way out in it, so only the sound stays, above. */
+.stage-controls {
+  bottom: 1rem;
+}
+@media (max-width: 1023px) {
+  .stage-controls[data-low] {
+    bottom: 7.5rem;
+  }
+  .stage-controls[data-visiting] {
+    bottom: 4.5rem;
+  }
+  .stage-controls:is([data-low], [data-visiting]) > * + * {
+    display: none;
+  }
+}
+
 /* Title block: a strip of ruled cells, label over value, the way every
    drawing in a set is signed off. */
 .sheet__block {
@@ -366,8 +402,12 @@
     bottom: auto;
     top: calc(var(--sheet-top) + 10px);
   }
-  .sheet__cell--wide {
+  .sheet__cell--wide,
+  .sheet__block[data-visiting] .sheet__cell--place {
     display: none;
+  }
+  .sheet__block[data-visiting] .sheet__cell--view {
+    display: block;
   }
   .sheet__north svg {
     width: 32px;

@@ -12,9 +12,11 @@ import {
 import { createMirror, createOutlook, createPane, createWindowUniforms, paintSkyline } from './windows'
 import { naturalWeights } from './daylight'
 import { createIdleScreen } from './idleScreens'
-import { createSheet, paintLabel } from './sheet'
+import { createSheet, LABEL_OPACITY, paintLabel } from './sheet'
 import { Effects } from './effects'
-import type { FloorPlan, Rect } from '@/data/chapters'
+import { PAPER } from '../arrival/paper'
+import type { Chapter, Rect } from '@/data/chapters'
+import type { Air } from './weather'
 
 /**
  * Dresses the loaded model: finds the parts by the names in
@@ -22,12 +24,11 @@ import type { FloorPlan, Rect } from '@/data/chapters'
  * pieces that change (section cut, glow, reflections) in step with the light.
  */
 
-/** Storey height, and where in it reflections are taken from. */
-const CEILING = 2.6
+/** Where reflections are taken from: eyes that sit as often as they stand. */
 const CUBE_HEIGHT = 1.25
 
 /** Wall height left standing in the overview. */
-export const CUT_LOW = 1.3
+const CUT_LOW = 1.3
 /** Clear of the ceiling: nothing is cut. */
 const CUT_NONE = 2.75
 
@@ -80,8 +81,6 @@ export class ApartmentView {
   readonly uniforms: RoomUniforms
   readonly windows = createWindowUniforms()
   readonly targets: Target[] = []
-  /** Screens, by name after `screen_`. */
-  readonly screens = new Map<string, THREE.Mesh>()
   private readonly meshes: { mesh: THREE.Mesh; name: string; capture: THREE.ShaderMaterial | null }[] = []
   private readonly glows: { lamp: string; bulb: boolean; color: THREE.Color; uniform: { value: THREE.Color } }[] = []
   private readonly steady: { color: THREE.Color; uniform: { value: THREE.Color } }[] = []
@@ -92,6 +91,13 @@ export class ApartmentView {
   /** Bulbs at the ceiling: gone when the ceiling is. */
   private readonly high: { object: THREE.Object3D; y: number }[] = []
   private readonly glass: THREE.Box3[] = []
+  private readonly rooms: Rect[]
+  /** Where the walls are cut in the overview. */
+  private readonly low: number
+  /** Where they are cut when they are not: just above everything. */
+  private readonly none: number
+  /** Height of the ceiling, or of all there is. */
+  private readonly ceiling: number
   readonly effects: Effects
   /** How far the boombox cones are out, 0..1. */
   readonly pulse = { value: 0 }
@@ -112,12 +118,21 @@ export class ApartmentView {
     /** Same place in the world as the room, for what is added to it. */
     private readonly extras: THREE.Object3D,
     maps: Lightmaps,
-    private readonly rooms: FloorPlan['rooms'],
-    winter: boolean
+    /** Without a plan the whole model counts as one room. */
+    { plan, cut = CUT_LOW, plainView = false }: Pick<NonNullable<Chapter['baked']>, 'plan' | 'cut' | 'plainView'> = {}
   ) {
-    this.uniforms = createRoomUniforms(rooms)
-    this.effects = new Effects(extras)
+    this.low = cut
     root.updateWorldMatrix(true, true)
+    const all = new THREE.Box3().setFromObject(root).applyMatrix4(root.matrixWorld.clone().invert())
+    const extent: Rect = plan?.extent ?? [all.min.x, all.min.z, all.max.x, all.max.z]
+    this.rooms = plan?.rooms.length ? plan.rooms : [extent]
+    const ceiling = root.getObjectByName('ceiling')
+    this.ceiling = ceiling
+      ? new THREE.Box3().setFromObject(ceiling).applyMatrix4(root.matrixWorld.clone().invert()).min.y + 0.05
+      : all.max.y
+    this.none = Math.max(CUT_NONE, this.ceiling + 0.15)
+    this.uniforms = createRoomUniforms(this.rooms, extent)
+    this.effects = new Effects(extras)
     this.lightMap = maps.target.texture
     const u = this.uniforms
     this.place()
@@ -136,15 +151,14 @@ export class ApartmentView {
 
     this.dress(maps)
 
-    const town = paintSkyline(maps.small, winter)
+    const town = paintSkyline(maps.small, plainView)
     if (town) {
       this.windows.uSkyline.value = town.colour
       this.windows.uSkylineLights.value = town.lights
       this.disposables.push(town.colour, town.lights)
     }
-    this.windows.uSnow.value = winter ? 1 : 0
 
-    const sheet = createSheet(u, new THREE.Vector4(-5.58, -3.36, 4.42, 3.36))
+    const sheet = createSheet(u, u.uOuter.value)
     this.extras.add(sheet)
     this.plan.push(sheet)
     this.disposables.push(sheet.geometry, sheet.material as THREE.Material)
@@ -163,7 +177,7 @@ export class ApartmentView {
     const [x0, z0, x1, z1] = this.rooms[index]
     const u = this.uniforms
     u.uBoxMin.value.set(x0, 0, z0)
-    u.uBoxMax.value.set(x1, CEILING, z1)
+    u.uBoxMax.value.set(x1, this.ceiling, z1)
     u.uCubeAt.value.set((x0 + x1) / 2, CUBE_HEIGHT, (z0 + z1) / 2)
     this.cubeCamera.position.copy(u.uCubeAt.value)
     this.cubeCamera.updateMatrixWorld(true)
@@ -172,7 +186,7 @@ export class ApartmentView {
 
   /** Which room a point is in, or -1. */
   roomAt(p: THREE.Vector3) {
-    if (p.y > CEILING) return -1
+    if (p.y > this.ceiling) return -1
     return this.rooms.findIndex((r) => within(r, p.x, p.z))
   }
 
@@ -198,7 +212,7 @@ export class ApartmentView {
         const cz = (_a.z + _b.z + _v.z) / 3
         const cy = (_a.y + _b.y + _v.y) / 3
         const area = _b.sub(_a).cross(_v.sub(_a)).length() / 2
-        if (area < 0.004 || cy > CEILING - 0.05) continue
+        if (area < 0.004 || cy > this.ceiling - 0.1) continue
         const room = this.rooms.findIndex((r) => within(r, cx, cz))
         if (room < 0) continue
         found[room].push(
@@ -306,14 +320,7 @@ export class ApartmentView {
         this.plan.push(mesh)
         this.closeOff(mesh)
       } else if (name === 'glass') {
-        // One mesh, panes on two sides of the flat.
-        const all = boxOf(mesh)
-        for (const x of [all.min.x, all.max.x]) {
-          const side = all.clone()
-          side.min.x = x - 0.1
-          side.max.x = x + 0.1
-          this.glass.push(side)
-        }
+        this.glass.push(...panesOf(mesh, u.uRoomInverse.value))
         mesh.material = reuse('outlook', () => createOutlook(u, this.windows))
         mesh.renderOrder = -10
         const pane = new THREE.Mesh(mesh.geometry, reuse('pane', () => createPane(u, this.windows)))
@@ -364,7 +371,6 @@ export class ApartmentView {
           mesh.material = createMaterial(source, u, { lightMap, packed, glow: { uGlow: glow }, flat: 'uFlat' }, hasColor)
           this.disposables.push(mesh.material as THREE.Material)
         } else if (part?.[1] === 'screen') {
-          this.screens.set(part[2], mesh)
           const glow = { value: new THREE.Color(0, 0, 0) }
           const idle = createIdleScreen(part[2])
           if (idle) {
@@ -449,7 +455,28 @@ export class ApartmentView {
     u.uInk.value.copy(INK).lerp(NIGHT_INK, night)
     u.uHatch.value.copy(HATCH).lerp(NIGHT_HATCH, night)
     u.uExterior.value.copy(EXTERIOR).lerp(NIGHT_EXTERIOR, night)
-    for (const material of this.labels) material.color.copy(u.uLine.value)
+    for (const material of this.labels) {
+      material.color.copy(u.uLine.value)
+      material.opacity = LABEL_OPACITY * u.uWash.value
+    }
+  }
+
+  /** Move the weather outside towards `goal`. True while it is changing. */
+  stepAir(goal: Air, dt: number, instant: boolean) {
+    const { uAir } = this.windows
+    _air.set(goal.cloud, goal.rain, goal.snow, goal.fog)
+    if (uAir.value.equals(_air)) return false
+    const most = instant ? 1 : dt / 2
+    const { x, y, z, w } = uAir.value
+    const step = (from: number, to: number) => from + THREE.MathUtils.clamp(to - from, -most, most)
+    uAir.value.set(step(x, _air.x), step(y, _air.y), step(z, _air.z), step(w, _air.w))
+    return true
+  }
+
+  /** How far the arrival has lit the bare model, 0..1; see WASH. */
+  wash(amount: number, night: number) {
+    this.uniforms.uWash.value = amount
+    this.uniforms.uWashSpread.value = 1 - night
   }
 
   /**
@@ -506,7 +533,8 @@ export class ApartmentView {
         sprite.visible = false
         // It stands in the middle of the lamp, so the shade itself covers it.
         this.extras.add(sprite)
-        if (box.min.y > 1.9) this.high.push({ object: sprite, y: 2.2 })
+        // Hanging from a ceiling, it goes with it, however low the shade comes.
+        if (box.min.y > 1.9) this.high.push({ object: sprite, y: Math.max(2.2, box.min.y) })
         this.halos.push({ lamp: target.id, sprite, color })
         this.disposables.push(material)
       }
@@ -518,11 +546,11 @@ export class ApartmentView {
    * come. Tied to the camera's own height, so walls rise as it comes down and
    * drop as it leaves, in one movement, wherever a move starts or is broken off.
    */
-  setCamera(camera: THREE.Camera, arrival: number) {
+  setCamera(camera: THREE.Camera, arrival: number, rise = 1) {
     const y = _v.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(this.uniforms.uRoomInverse.value).y
-    const low = CUT_LOW * THREE.MathUtils.smoothstep(arrival, 0, 0.75)
+    const low = this.low * THREE.MathUtils.smoothstep(arrival, 0, 0.75) * rise
     const down = 1 - THREE.MathUtils.smoothstep(y, 2.1, 4.6)
-    const cut = low + (CUT_NONE - low) * down
+    const cut = low + (this.none - low) * down
     this.uniforms.uCut.value = cut
     this.windows.uView.value = down
     this.uniforms.uOpen.value = 1 - down
@@ -550,7 +578,7 @@ export class ApartmentView {
     u.uBalance.value.copy(rig.balance)
     u.uContrast.value = 1.26 - 0.03 * rig.night
     // Daylight comes from everywhere and shows black things well enough.
-    u.uSheen.value = 0.45 + 1.35 * rig.night
+    u.uSheen.value = 0.35 + 1.95 * rig.night
     u.uSqueeze.value = 0.85 - 0.47 * rig.night
     const best = Math.max(...rig.levels, 1e-6)
     rig.levels.forEach((level, i) => {
@@ -616,7 +644,7 @@ export class ApartmentView {
     // Windows are the brightest thing in the room by day: they stay, whole.
     const view = this.windows.uView.value
     this.windows.uView.value = 0
-    u.uCut.value = CUT_NONE
+    u.uCut.value = this.none
     const background = gl.getClearColor(new THREE.Color())
     const alpha = gl.getClearAlpha()
     // Whatever the walls do not cover, mostly the panes, is sky.
@@ -661,12 +689,46 @@ export class ApartmentView {
     })
   }
 
+  /**
+   * How far a head can turn to one side before it would be looking at a wall
+   * right in front of it, up to `most`. All in radians, `heading` in room space.
+   */
+  turnLimit(from: THREE.Vector3, heading: THREE.Vector3, side: 1 | -1, most: number) {
+    const walls = this.meshes.filter((m) => m.name === 'cut' || m.name === 'static').map((m) => m.mesh)
+    const step = THREE.MathUtils.degToRad(5)
+    const eye = _a.copy(from).applyMatrix4(this.root.matrixWorld)
+    _ray.far = 0.75 * this.root.getWorldScale(_v).x
+    let free = 0
+    for (let angle = step; angle <= most + 1e-6; angle += step) {
+      _b.copy(heading).setY(0).normalize().applyAxisAngle(_up, angle * side)
+      _ray.set(eye, _b.transformDirection(this.root.matrixWorld))
+      if (_ray.intersectObjects(walls, false).length) break
+      free = angle
+    }
+    return free
+  }
+
   dispose() {
     this.effects.dispose()
     this.extras.clear()
     for (const d of this.disposables) d.dispose()
     this.cube.dispose()
   }
+}
+
+/** Boxes around the window panes, which are one mesh, for finding them again. */
+function panesOf(mesh: THREE.Mesh, toRoom: THREE.Matrix4) {
+  const { position } = mesh.geometry.attributes
+  const { index } = mesh.geometry
+  const matrix = new THREE.Matrix4().multiplyMatrices(toRoom, mesh.matrixWorld)
+  const boxes: THREE.Box3[] = []
+  for (let i = 0; i < (index?.count ?? position.count); i++) {
+    const p = _v.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(matrix)
+    const near = boxes.find((box) => box.distanceToPoint(p) < 1)
+    if (near) near.expandByPoint(p)
+    else boxes.push(new THREE.Box3(p.clone(), p.clone()))
+  }
+  return boxes.map((box) => box.expandByScalar(0.1))
 }
 
 const within = ([x0, z0, x1, z1]: Rect, x: number, z: number) => x >= x0 && x <= x1 && z >= z0 && z <= z1
@@ -681,8 +743,8 @@ function uvRect(geometry: THREE.BufferGeometry) {
 
 const footprint = (box: THREE.Box3) => (box.max.x - box.min.x) * (box.max.z - box.min.z)
 
-const DUSK_PAPER = new THREE.Color('#494652')
-const NIGHT_PAPER = new THREE.Color('#262d35')
+const DUSK_PAPER = new THREE.Color(PAPER[1])
+const NIGHT_PAPER = new THREE.Color(PAPER[2])
 const INK = new THREE.Color('#2e3338')
 const NIGHT_INK = new THREE.Color('#11151a')
 const HATCH = new THREE.Color('#5a6067')
@@ -693,6 +755,8 @@ const NIGHT_EXTERIOR = new THREE.Color('#2f3740')
 const _frustum = new THREE.Frustum()
 const _matrix = new THREE.Matrix4()
 const _v = new THREE.Vector3()
+const _air = new THREE.Vector4()
+const _up = new THREE.Vector3(0, 1, 0)
 const _a = new THREE.Vector3()
 const _b = new THREE.Vector3()
 const _ray = new THREE.Raycaster()

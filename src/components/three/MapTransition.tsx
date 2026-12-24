@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useChapter } from './ChapterContext'
 import { useSharedModel } from './ModelContext'
+import { arrival } from './arrival/arrival'
+import { reducedMotion } from './motion'
 import { countries } from '@/data/map-geometry'
 import type { Chapter } from '@/data/chapters'
 
@@ -40,6 +42,8 @@ function project([lat, lng]: [number, number]) {
  * in the middle of the flight, where a pause reads as travel rather than a stall.
  */
 const HOLD_AT = 0.68
+/** Milliseconds to wait there before landing without a room. */
+const LONGEST_HOLD = 15_000
 
 const PHASE = {
   /** Curtain fully covers the canvas; safe to swap the room behind it. */
@@ -144,16 +148,9 @@ function heading(a: Point, c: Point, b: Point, t: number): number {
   return (Math.atan2(p1.y - p0.y, p1.x - p0.x) * 180) / Math.PI
 }
 
-function prefersReducedMotion() {
-  return (
-    typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  )
-}
-
 export function MapTransition() {
   const { chapter, pending, commit, finish } = useChapter()
-  const { roomModel } = useSharedModel()
+  const { roomModel, error } = useSharedModel()
 
   const [progress, setProgress] = useState(0)
 
@@ -221,10 +218,11 @@ export function MapTransition() {
 
   const active = pending !== null
 
-  // A chapter whose room is not built yet never produces a model, so waiting on
-  // one would stall the flight at HOLD_AT forever. Treat it as ready.
+  // A chapter whose room is not built yet never produces a model, and neither
+  // does one that failed to load, so waiting for them would stall the flight at
+  // HOLD_AT forever. Treat both as ready.
   const roomReadyRef = useRef(false)
-  roomReadyRef.current = roomModel !== null || !pending?.model
+  roomReadyRef.current = roomModel !== null || error !== null || !pending?.model
 
   useEffect(() => {
     if (!active) return
@@ -233,9 +231,11 @@ export function MapTransition() {
     committedRef.current = false
     setProgress(0)
 
-    const reduced = prefersReducedMotion()
+    const reduced = reducedMotion()
     const duration = reduced ? 900 : 3800
-    const start = performance.now()
+    let start = performance.now()
+    let held = 0
+    let tired = false
     let raf = 0
 
     const tick = (now: number) => {
@@ -246,7 +246,18 @@ export function MapTransition() {
         commit()
       }
 
-      if (!roomReadyRef.current && t > HOLD_AT) t = HOLD_AT
+      // The clock stands still while the flight does, or it would jump to the
+      // end once the room is there.
+      if (!roomReadyRef.current && !tired && t > HOLD_AT) {
+        t = HOLD_AT
+        start = now - t * duration
+        held ||= now
+        // Better a sheet that waits for its room than a map nobody can leave.
+        if (now - held > LONGEST_HOLD) {
+          tired = true
+          arrival.keepPlan('Still loading')
+        }
+      }
 
       setProgress(t)
 
@@ -391,8 +402,8 @@ export function MapTransition() {
           )
         )}
 
-        <CityPin p={a} chapter={origin} k={k} dimmed={travel > 0.5} />
-        <CityPin p={b} chapter={destination} k={k} dimmed={travel < 0.5} />
+        <CityPin p={a} chapter={origin} k={k} above={a.y <= b.y} dimmed={travel > 0.5} />
+        <CityPin p={b} chapter={destination} k={k} above={b.y < a.y} dimmed={travel < 0.5} />
 
         {travel > 0 && travel < 1 && (
           <g transform={`translate(${marker.x} ${marker.y}) rotate(${markerAngle})`}>
@@ -448,14 +459,25 @@ function CityPin({
   p,
   chapter,
   k,
+  above,
   dimmed,
 }: {
   p: Point
   chapter: Chapter
   k: number
+  /** The northern of the two is named above its pin, the southern one below. */
+  above: boolean
   dimmed: boolean
 }) {
   const [from, to] = chapter.period
+  // Borders run right past both cities; the names stand clear of them.
+  const halo = {
+    fontFamily: 'var(--font-archivo), system-ui, sans-serif',
+    paintOrder: 'stroke',
+    stroke: '#f0e3cb',
+    strokeWidth: 4 * k,
+    strokeLinejoin: 'round',
+  } as const
   return (
     <g opacity={dimmed ? 0.5 : 1} style={{ transition: 'opacity 300ms' }}>
       <circle cx={p.x} cy={p.y} r={13 * k} fill="#8c6a4f" opacity={0.16} />
@@ -469,22 +491,22 @@ function CityPin({
       />
       <text
         x={p.x}
-        y={p.y - 19 * k}
+        y={p.y + (above ? -36 : 32) * k}
         textAnchor="middle"
         fill="#3a2f28"
         fontSize={19 * k}
         fontWeight={700}
-        style={{ fontFamily: 'var(--font-geist-sans), sans-serif' }}
+        style={halo}
       >
         {chapter.city}
       </text>
       <text
         x={p.x}
-        y={p.y + 28 * k}
+        y={p.y + (above ? -18 : 50) * k}
         textAnchor="middle"
         fill="#6b5949"
         fontSize={13 * k}
-        style={{ fontFamily: 'var(--font-geist-mono), monospace' }}
+        style={halo}
       >
         {from}–{to ?? 'now'}
       </text>

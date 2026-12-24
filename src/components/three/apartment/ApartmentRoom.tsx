@@ -9,15 +9,18 @@ import { ApartmentView, type Target } from './apartmentView'
 import { LightRig } from './lightRig'
 import type { Lightmaps } from './lightmaps'
 import { isLampOn, lightStore } from './lightStore'
-import { berlinClock } from './sun'
-import { pick, type Pick } from './picking'
-import { labelOf, roomObject, type Motion } from './roomObjects'
+import { AIR, weather } from './weather'
+import { pick, usable, type Pick } from './picking'
+import { labelOf, roomObject, roomObjects, type Motion } from './roomObjects'
 import { hoverStore } from './hoverStore'
+import { markStore } from './markStore'
 import { visit } from './visit'
 import { whenStageSettles } from '../stageStatus'
 import { rigState } from '../rigState'
+import { arrival } from '../arrival/arrival'
+import { reducedMotion } from '../motion'
 import { tour, useTour } from './tour'
-import './flatObjects'
+import { music } from './flatObjects'
 
 /**
  * A room lit by baked light: the renderer for chapters with `baked` set.
@@ -30,18 +33,25 @@ import './flatObjects'
 
 /** Longest time step, so waking from idle does not skip an animation. */
 const MAX_DELTA = 1 / 20
-/** How long snow keeps falling after the last movement, in seconds. */
-const SNOW_SECONDS = 14
+/** On arrival: when the first lamp comes on, and how long until the next. */
+const FIRST_LAMP = 0.45
+const NEXT_LAMP = 0.14
+/** Milliseconds a finished room waits for its light before it is shown without. */
+const LIGHT_PATIENCE = 8000
+/** How long snow or rain keeps falling after the last movement, in seconds. */
+const FALL_SECONDS = 14
 
-/** How far the view turns when dragged from a viewpoint, in radians. */
-const LOOK_YAW = THREE.MathUtils.degToRad(25)
-const LOOK_PITCH = THREE.MathUtils.degToRad(9)
+/** How far the view turns to either side of a viewpoint, and up and down. */
+const LOOK_YAW = THREE.MathUtils.degToRad(60)
+const LOOK_PITCH = THREE.MathUtils.degToRad(12)
+/** Seconds a turn carries on for once it is let go. */
+const LOOK_CARRY = 0.22
+/** Milliseconds that frames stay around what can be used at a new viewpoint. */
+const MARKS_FOR = 2400
 /** --bar-h: the bar covers the top of the stage. */
 const BAR_HEIGHT = 52
 /** Pixels a pointer may wander before a click becomes a drag. */
 const DRAG_SLOP = 7
-
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 type Props = {
   room: THREE.Group
@@ -58,6 +68,7 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
   const scene = useThree((s) => s.scene)
   const camera = useThree((s) => s.camera)
   const invalidate = useThree((s) => s.invalidate)
+  const get = useThree((s) => s.get)
   const extras = useRef<THREE.Group>(null)
   const [stage, setStage] = useState<{ view: ApartmentView; rig: LightRig } | null>(null)
 
@@ -69,7 +80,7 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
   // Animation bookkeeping, all in refs: none of it is React's business.
   const motions = useRef(new Map<string, Moving>())
   const lastCapture = useRef(0)
-  const snowLeft = useRef(0)
+  const fallLeft = useRef(0)
   /** When the last drag ended. */
   const dragged = useRef(-1000)
   const lastEye = useRef(new THREE.Vector3())
@@ -82,25 +93,44 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
     let cancelled = false
     maps.attach(gl)
 
-    const now = lightStore.get().now
-    const month = berlinClock(now).month
-    const view = new ApartmentView(gl, room, holder, maps, chapter.baked?.plan?.rooms ?? [], month === 12 || month <= 2)
+    const view = new ApartmentView(gl, room, holder, maps, chapter.baked)
     const rig = new LightRig(maps, invalidate)
+    if (arrival.hasPlan() && !reducedMotion()) rig.stagger(FIRST_LAMP, NEXT_LAMP)
 
-    // The light this moment needs, then show the room, then everything else.
+    // The light it takes to show the room, then the rest of this hour's lamps,
+    // then everything else.
     void (async () => {
-      await rig.request(LightRig.needed(maps, lightStore.get()))
+      await Promise.race([rig.request(LightRig.first(maps, lightStore.get())), wait(LIGHT_PATIENCE)])
+      if (cancelled) return
+      // Compile while the plan is still being looked at, not in the middle of
+      // the first movement.
+      const world = get()
+      await gl.compileAsync(world.scene, world.camera).catch(() => {})
+      await arrival.ready()
       if (cancelled) return
       setStage({ view, rig })
-      performance.mark('room-lit')
       lit.current()
       invalidate()
+      await rig.request(LightRig.needed(maps, lightStore.get()))
+      await whenStageSettles({ startWithin: 300 })
       await idle()
+      if (maps.coarse) {
+        await maps.sharpen()
+        rig.recompose()
+        invalidate()
+      }
       for (const id of maps.groups.keys()) {
         if (cancelled) return
         // Phones only download; decoding waits until a lamp is switched on.
         await (maps.small ? maps.fetch([id]) : maps.load(id)).catch(() => {})
         await idle()
+      }
+      // What failed on a bad connection may work on a better one.
+      for (let pause = 5000; pause < 60_000 && !cancelled; pause *= 2) {
+        const missing = LightRig.needed(maps, lightStore.get()).filter((id) => !maps.isLoaded(id))
+        if (!missing.length) return
+        await wait(pause)
+        if (!cancelled) await rig.request(missing)
       }
     })()
 
@@ -122,7 +152,7 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
       lightStore.setDark(false)
       view.dispose()
     }
-  }, [gl, room, maps, chapter, invalidate])
+  }, [gl, get, room, maps, chapter, invalidate])
 
   // The page behind the room follows the light too; hand it back on leaving.
   useEffect(() => {
@@ -135,14 +165,24 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
     }
   }, [scene, paper])
 
+  useEffect(() => {
+    if (!chapter.baked?.weather) return
+    void weather.refresh()
+    return weather.subscribe(() => invalidate())
+  }, [chapter, invalidate])
   // Anything the visitor changes, and each new minute, is worth one frame.
   useEffect(() => lightStore.subscribe(() => invalidate()), [invalidate])
+  useEffect(() => {
+    const stops = [...roomObjects()].map((object) => object.subscribe?.(() => invalidate()))
+    return () => stops.forEach((stop) => stop?.())
+  }, [invalidate])
   useEffect(() => {
     let timer: number
     const next = () => {
       timer = window.setTimeout(
         () => {
           lightStore.tick()
+          if (!document.hidden && chapter.baked?.weather) void weather.refresh()
           next()
         },
         60_000 - (Date.now() % 60_000) + 50
@@ -151,7 +191,7 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
     lightStore.tick()
     next()
     return () => window.clearTimeout(timer)
-  }, [])
+  }, [chapter])
 
   // ------------------------------------------------------------- pointer
   useEffect(() => {
@@ -222,14 +262,9 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
               motions.current.set(p.target.id, { node, motion, t: 0, target: p.target })
               invalidate()
             },
-            effect: (effect) => {
+            effect: (effect, pane) => {
               if (reducedMotion()) return
-              const { bounds } = p.target
-              const at = bounds.getCenter(new THREE.Vector3())
-              if (effect === 'steam') at.y = bounds.max.y - 0.02
-              // In front of the oven door, not inside it.
-              else at.z = bounds.max.z + 0.06
-              view.effects.play(effect, p.target.id, at)
+              view.effects.play(effect, p.target.id, p.target.bounds, pane)
               invalidate()
             },
           })
@@ -256,41 +291,79 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
     }
   }, [stage, gl, camera, chapter, invalidate])
 
-  // Looking around from a viewpoint: drag to turn your head, let go and it
-  // comes back. Vertical swipes still scroll the page.
+  // Looking around from a viewpoint: drag to turn your head, and it stays where
+  // you leave it. Vertical swipes still scroll the page.
   const { stop } = useTour()
   useEffect(() => {
-    if (!stop) return
+    if (!stop || !stage) return
     const canvas = gl.domElement
     const look = rigState.look
-    let start: { id: number; x: number; y: number; dragging: boolean } | null = null
+    const { view } = stage
+    let start: { id: number; x: number; y: number; yaw: number; pitch: number; dragging: boolean } | null = null
+    let speed = 0
+    let last = { x: 0, time: 0 }
+
+    // Not measured before there has been a drag: by then the camera has arrived.
+    let limits: { left: number; right: number } | null = null
+    const findLimits = () => {
+      if (limits) return limits
+      const { uRoomInverse } = view.uniforms
+      const eye = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld).applyMatrix4(uRoomInverse.value)
+      const ahead = camera.getWorldDirection(new THREE.Vector3()).transformDirection(uRoomInverse.value)
+      ahead.applyAxisAngle(new THREE.Vector3(0, 1, 0), -look.yaw)
+      return (limits = {
+        left: view.turnLimit(eye, ahead, 1, LOOK_YAW),
+        right: view.turnLimit(eye, ahead, -1, LOOK_YAW),
+      })
+    }
+    /** Within what there is to see; `give` is how much it yields beyond that. */
+    const hold = (yaw: number, give = 0) => {
+      const { left, right } = findLimits()
+      const inside = THREE.MathUtils.clamp(yaw, -right, left)
+      return inside + (yaw - inside) * give
+    }
 
     const onDown = (e: PointerEvent) => {
-      if (e.isPrimary && e.button === 0) start = { id: e.pointerId, x: e.clientX, y: e.clientY, dragging: false }
+      if (!e.isPrimary || e.button !== 0) return
+      start = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw: look.yaw, pitch: look.pitch, dragging: false }
     }
     const onMove = (e: PointerEvent) => {
       if (!start || e.pointerId !== start.id) return
+      // Let go where we could not hear it, such as outside the window.
+      if (!e.buttons) return onUp(e)
       const dx = e.clientX - start.x
       const dy = e.clientY - start.y
       if (!start.dragging) {
         if (Math.abs(dx) < DRAG_SLOP) return
         start.dragging = true
+        speed = 0
+        last = { x: e.clientX, time: e.timeStamp }
         canvas.setPointerCapture(e.pointerId)
         canvas.style.cursor = 'grabbing'
         hoverStore.set(null)
       }
-      // Eases towards the limit instead of hitting it.
-      const width = canvas.clientWidth
-      look.yaw = LOOK_YAW * Math.tanh((dx / width) * 2.2)
-      look.pitch = e.pointerType === 'mouse' ? LOOK_PITCH * Math.tanh((dy / width) * 3) : 0
+      // The room follows the hand: one stage across turns it by what a stage shows.
+      const lens = camera as THREE.PerspectiveCamera
+      const across = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(lens.fov / 2)) * lens.aspect)
+      const rate = across / canvas.clientWidth
+      look.yaw = hold(start.yaw + dx * rate, 0.2)
+      if (e.pointerType === 'mouse') {
+        look.pitch = THREE.MathUtils.clamp(start.pitch + dy * rate, -LOOK_PITCH, LOOK_PITCH)
+      }
+      const dt = (e.timeStamp - last.time) / 1000
+      if (dt > 0.004) {
+        speed += (((e.clientX - last.x) * rate) / dt - speed) * Math.min(1, dt * 20)
+        last = { x: e.clientX, time: e.timeStamp }
+      }
       invalidate()
     }
     const onUp = (e: PointerEvent) => {
       if (!start || e.pointerId !== start.id) return
       if (start.dragging) {
         canvas.style.cursor = ''
-        look.yaw = 0
-        look.pitch = 0
+        // CameraRig eases towards this, which is all the inertia there is to it.
+        const thrown = reducedMotion() || e.timeStamp - last.time > 80 ? 0 : speed * LOOK_CARRY
+        look.yaw = hold(look.yaw + THREE.MathUtils.clamp(thrown, -0.5, 0.5))
         invalidate()
         // The click that follows belongs to the drag, not to a lamp under it.
         dragged.current = performance.now()
@@ -298,7 +371,13 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
       start = null
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') tour.leave()
+      if (e.key === 'Escape') return tour.leave()
+      const side = e.key === 'ArrowLeft' ? 1 : e.key === 'ArrowRight' ? -1 : 0
+      const typing = e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')
+      if (!side || typing || e.metaKey || e.altKey || e.ctrlKey) return
+      look.yaw = hold(look.yaw + side * 0.2)
+      e.preventDefault()
+      invalidate()
     }
     // Reading on is leaving, too.
     const from = window.scrollY
@@ -309,8 +388,9 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
     canvas.style.touchAction = 'pan-y'
     canvas.addEventListener('pointerdown', onDown)
     canvas.addEventListener('pointermove', onMove)
-    canvas.addEventListener('pointerup', onUp)
-    canvas.addEventListener('pointercancel', onUp)
+    // Until it is a drag the pointer is not captured, and may be let go over the page.
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
     window.addEventListener('keydown', onKey)
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => {
@@ -318,15 +398,49 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
       canvas.style.cursor = ''
       canvas.removeEventListener('pointerdown', onDown)
       canvas.removeEventListener('pointermove', onMove)
-      canvas.removeEventListener('pointerup', onUp)
-      canvas.removeEventListener('pointercancel', onUp)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('scroll', onScroll)
       look.yaw = 0
       look.pitch = 0
       invalidate()
     }
-  }, [stop, gl, invalidate])
+  }, [stop, stage, gl, camera, invalidate])
+
+  // Somebody is coming: the lamp of that place comes on for them after dark.
+  useEffect(() => {
+    lightStore.greet((stop && chapter.baked?.greets?.[stop]) || null)
+    return () => lightStore.greet(null)
+  }, [stop, chapter])
+
+  // The first time at a viewpoint, what can be used there is framed for a moment.
+  useEffect(() => {
+    if (!stop || !stage || !interactive || visit.get(`seen-${stop}`)) return
+    const canvas = gl.domElement
+    let over = false
+    let timer = 0
+    const dismiss = () => {
+      over = true
+      window.clearTimeout(timer)
+      markStore.set(null)
+    }
+    void whenStageSettles({ startWithin: 400 }).then(() => {
+      if (over) return
+      visit.set(`seen-${stop}`, 'yes')
+      const size = { width: canvas.clientWidth, height: canvas.clientHeight }
+      const room = { top: BAR_HEIGHT + 8, bottom: rigState.stage - 24 }
+      markStore.set(usable(stage.view, camera, size, room, (t) => t.kind === 'lamp' || Boolean(roomObject(t.id))))
+      timer = window.setTimeout(dismiss, MARKS_FOR)
+    })
+    canvas.addEventListener('pointerdown', dismiss)
+    window.addEventListener('scroll', dismiss, { passive: true })
+    return () => {
+      dismiss()
+      canvas.removeEventListener('pointerdown', dismiss)
+      window.removeEventListener('scroll', dismiss)
+    }
+  }, [stop, stage, interactive, gl, camera])
 
   // Once per visit, a lamp says that it can be switched.
   useEffect(() => {
@@ -362,8 +476,17 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
     }
   }, [stage, interactive, gl, camera])
 
+  // The music belongs to the room: not over a video, not on the way elsewhere.
+  useEffect(
+    () => () => {
+      music.stop()
+      lightStore.stopDay()
+    },
+    []
+  )
   useEffect(() => {
     if (!interactive) {
+      music.stop()
       hoverStore.set(null)
       gl.domElement.style.cursor = ''
     }
@@ -378,13 +501,19 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
 
     // CameraRig mounted first, so the camera is already where it will be drawn.
     state.camera.updateMatrixWorld()
-    const inside = view.setCamera(state.camera, rigState.arrival)
+    const arriving = arrival.step(dt)
+    const { rise } = rigState
+    const inside = view.setCamera(state.camera, rigState.arrival, rise.height)
     // Eyes and reflections adapt to the room they are in.
     rig.room = view.roomAt(
       _eye.setFromMatrixPosition(state.camera.matrixWorld).applyMatrix4(view.uniforms.uRoomInverse.value)
     )
     if (rig.room >= 0) view.enter(rig.room)
-    const moving = rig.update(dt, still)
+    const outside = chapter.baked?.weather ? weather.get() : null
+    const clearing = view.stepAir(AIR[outside?.kind ?? 'clear'], dt, still || inside < 0.01)
+    rig.overcast = view.windows.uAir.value.x
+    const moving = rig.update(dt, still, arriving ? rise.t : Infinity) || clearing
+    view.wash(rise.wash, rig.night)
     view.sync(rig)
     _eye.setFromMatrixPosition(state.camera.matrixWorld).applyMatrix4(view.uniforms.uRoomInverse.value)
     state.camera.getWorldDirection(_facing).transformDirection(view.uniforms.uRoomInverse.value)
@@ -408,7 +537,7 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
       lastCapture.current = now
     }
 
-    let more = moving
+    let more = moving || arriving
     if (stepMotions(motions.current, dt)) more = true
     if (view.effects.step(dt, state.camera, 1 - rig.night)) more = true
 
@@ -427,20 +556,23 @@ export function ApartmentRoom({ room, maps, chapter, onLit, interactive }: Props
       if (active) more = true
     }
 
-    // Snow falls while you are looking and a little longer, then hangs still:
-    // a window nobody is watching should not keep a laptop fan busy.
-    if (view.windows.uSnow.value > 0 && inside > 0.5 && !still && watched && windowInView) {
+    // Snow and rain fall while you are looking and a little longer. Then they
+    // thin out, and only after that does the clock stop: a window nobody is
+    // watching should not keep a laptop fan busy.
+    const { uAir, uFall } = view.windows
+    if (uAir.value.y + uAir.value.z > 0 && inside > 0.5 && !still && watched && windowInView) {
       const eye = _eye.setFromMatrixPosition(state.camera.matrixWorld)
       if (eye.distanceToSquared(lastEye.current) > 1e-6) {
-        snowLeft.current = maps.small ? SNOW_SECONDS / 2 : SNOW_SECONDS
+        fallLeft.current = maps.small ? FALL_SECONDS / 2 : FALL_SECONDS
         lastEye.current.copy(eye)
       }
-      if (snowLeft.current > 0) {
-        snowLeft.current -= dt
-        view.uniforms.uTime.value += dt * Math.min(1, snowLeft.current / 2.5)
+      if (fallLeft.current > 0) {
+        fallLeft.current = Math.max(0, fallLeft.current - dt)
+        uFall.value = Math.min(uFall.value + dt / 1.2, fallLeft.current / 3, 1)
+        view.uniforms.uTime.value += dt
         more = true
       }
-    }
+    } else uFall.value = 0
 
     if (more) invalidate()
     else maps.trim(maps.small ? 4 : 8)
@@ -461,10 +593,10 @@ const _facing = new THREE.Vector3()
 
 const HINT_WIDTH = 160
 
-/** Whether a label over this area would hide one of the section markers. */
+/** Whether a label over this area would hide a section marker, or lie under the sheet's own cells. */
 function coversMarker(x0: number, y0: number, canvas: HTMLCanvasElement) {
   const stage = canvas.getBoundingClientRect()
-  return [...document.querySelectorAll('.hotspot')].some((marker) => {
+  return [...document.querySelectorAll('.hotspot, .sheet__block, .sheet__north, [data-dock]')].some((marker) => {
     const r = marker.getBoundingClientRect()
     return (
       r.left - stage.left < x0 + HINT_WIDTH + 8 &&
@@ -524,6 +656,7 @@ export function switchLamp(chapter: Chapter, id: string, pan = 0) {
   play(`lamp-${chapter.baked?.lamps[id]?.sound ?? 'rocker'}-${on ? 'on' : 'off'}`, { pan })
 }
 
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 const idle = () =>
   new Promise<void>((resolve) => {
     if ('requestIdleCallback' in window) requestIdleCallback(() => resolve(), { timeout: 1500 })
@@ -546,7 +679,7 @@ const restOf = (node: THREE.Object3D): Rest => {
 }
 
 type Moving = { node: THREE.Object3D; motion: Motion; t: number; target: Target }
-const MOTION_SECONDS: Record<Motion, number> = { hop: 0.5, shake: 0.7, tilt: 2.4, sway: 1.8, swing: 2.6, spin: 7 }
+const MOTION_SECONDS: Record<Motion, number> = { hop: 0.5, shake: 2.5, simmer: 3, sway: 1.8, swing: 2.6, spin: 7 }
 const _turn = new THREE.Quaternion()
 const _z = new THREE.Vector3(0, 0, 1)
 const _x = new THREE.Vector3(1, 0, 0)
@@ -580,14 +713,16 @@ function stepMotions(running: Map<string, Moving>, dt: number) {
     const { node, t } = m
     const { pivot, bounds } = m.target
     const hangs = roomObject(id)?.hangsFrom
-    const hook = hangs ? _hook.set(...hangs) : bounds.getCenter(_hook).setY(bounds.max.y)
+    // In another room the same thing may hang, or sit, somewhere else.
+    const there = hangs && bounds.distanceToPoint(_hook.set(...hangs)) < 0.3
+    const hook = there ? _hook : bounds.getCenter(_hook).setY(bounds.max.y)
     const swell = Math.sin(t * Math.PI)
     if (m.motion === 'hop') pose(node, pivot, 0.035 * Math.abs(Math.sin(t * Math.PI * 2)) * (1 - t), 0, 0, 1)
-    else if (m.motion === 'shake') pose(node, pivot, 0, 0.004 * Math.sin(t * 60) * swell, 0, 1)
-    else if (m.motion === 'tilt') pose(node, pivot, 0.05 * swell, 0, 0.32 * swell, 1)
+    else if (m.motion === 'shake') pose(node, pivot, 0, 0.003 * Math.sin(t * 210) * swell, 0, 1)
+    else if (m.motion === 'simmer') pose(node, pivot, 0, 0.0012 * Math.sin(t * 190) * swell, 0.008 * Math.sin(t * 150) * swell, 1)
     // From the pegs they hang on, dying away.
     else if (m.motion === 'sway')
-      pose(node, hook, 0, 0, 0.05 * Math.sin(t * 22) * (1 - t) ** 2, 1, _x)
+      pose(node, hook, 0, 0, 0.16 * Math.sin(t * 16) * (1 - t) ** 1.5, 1, _x)
     else if (m.motion === 'swing')
       pose(node, hook, 0, 0, 0.2 * Math.sin(t * 17) * (1 - t) ** 1.6, 1)
     // A washing machine: gets going, tumbles, coasts to a stop upright.

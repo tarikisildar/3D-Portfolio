@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { ApartmentView, Target } from './apartmentView'
+import type { Mark } from './markStore'
 
 /**
  * Finds what a pointer means, in screen space.
@@ -24,10 +25,64 @@ const corner = new THREE.Vector3()
 const eye = new THREE.Vector3()
 const centre = new THREE.Vector3()
 
+type Size = { width: number; height: number }
+
+/** The rectangle a room-space box covers on the stage, or null if any of it is behind. */
+function onScreen(box: THREE.Box3, roomToWorld: THREE.Matrix4, camera: THREE.Camera, size: Size) {
+  let x0 = Infinity
+  let x1 = -Infinity
+  let y0 = Infinity
+  let y1 = -Infinity
+  for (let i = 0; i < 8; i++) {
+    corner
+      .set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z)
+      .applyMatrix4(roomToWorld)
+      .applyMatrix4(camera.matrixWorldInverse)
+    if (corner.z > -0.05) return null
+    corner.applyMatrix4(camera.projectionMatrix)
+    const x = ((corner.x + 1) / 2) * size.width
+    const y = ((1 - corner.y) / 2) * size.height
+    x0 = Math.min(x0, x)
+    x1 = Math.max(x1, x)
+    y0 = Math.min(y0, y)
+    y1 = Math.max(y1, y)
+  }
+  return { x0, y0, x1, y1 }
+}
+
+/** Frames around everything that can be used from here and is well in view. */
+export function usable(
+  view: ApartmentView,
+  camera: THREE.Camera,
+  size: Size,
+  stage: { top: number; bottom: number },
+  wanted: (target: Target) => boolean
+): Mark[] {
+  const roomToWorld = new THREE.Matrix4().copy(view.uniforms.uRoomInverse.value).invert()
+  const marks: Mark[] = []
+  for (const target of view.targets) {
+    if (!wanted(target)) continue
+    target.boxes.forEach((box, i) => {
+      const area = onScreen(box, roomToWorld, camera, size)
+      if (!area) return
+      const x = (area.x0 + area.x1) / 2
+      const y = (area.y0 + area.y1) / 2
+      if (x < 12 || x > size.width - 12 || y < stage.top || y > stage.bottom) return
+      if (pick(view, camera, size, x, y, wanted)?.target !== target) return
+      const width = Math.max(area.x1 - area.x0 + 10, 26)
+      const height = Math.max(area.y1 - area.y0 + 10, 26)
+      // Something this close fills the picture; a frame around it says nothing.
+      if (width > size.width * 0.6) return
+      marks.push({ key: `${target.key}:${i}`, x: x - width / 2, y: y - height / 2, width, height })
+    })
+  }
+  return marks
+}
+
 export function pick(
   view: ApartmentView,
   camera: THREE.Camera,
-  size: { width: number; height: number },
+  size: Size,
   px: number,
   py: number,
   wanted: (target: Target) => boolean
@@ -38,26 +93,9 @@ export function pick(
   for (const target of view.targets) {
     if (!wanted(target)) continue
     for (const box of target.boxes) {
-      let x0 = Infinity
-      let x1 = -Infinity
-      let y0 = Infinity
-      let y1 = -Infinity
-      let behind = false
-      for (let i = 0; i < 8; i++) {
-        corner
-          .set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z)
-          .applyMatrix4(roomToWorld)
-          .applyMatrix4(camera.matrixWorldInverse)
-        if (corner.z > -0.05) behind = true
-        corner.applyMatrix4(camera.projectionMatrix)
-        const x = ((corner.x + 1) / 2) * size.width
-        const y = ((1 - corner.y) / 2) * size.height
-        x0 = Math.min(x0, x)
-        x1 = Math.max(x1, x)
-        y0 = Math.min(y0, y)
-        y1 = Math.max(y1, y)
-      }
-      if (behind) continue
+      const area = onScreen(box, roomToWorld, camera, size)
+      if (!area) continue
+      const { x0, y0, x1, y1 } = area
       const cx = (x0 + x1) / 2
       const cy = (y0 + y1) / 2
       const hw = Math.max((x1 - x0) / 2 + MARGIN, MIN_HALF)

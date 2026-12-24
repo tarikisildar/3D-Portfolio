@@ -10,6 +10,11 @@ export const rigState = {
    * the tallest stage; pages with less show its top part.
    */
   stage: 0,
+  /**
+   * The room rising out of its floor plan on a cold load, by arrival.ts: the
+   * clock, how much of the walls stands, and how far light has spread over it.
+   */
+  rise: { t: 0, height: 1, wash: 1 },
   /** Where a drag asks the view to turn, in radians. */
   look: { yaw: 0, pitch: 0 },
 }

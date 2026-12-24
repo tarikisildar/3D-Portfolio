@@ -2,7 +2,7 @@
 
 import { useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import * as THREE from 'three'
 import { useProcrastinate } from './ProcrastinateContext'
@@ -33,6 +33,25 @@ const BAR_HEIGHT = 52
 
 const projected = new THREE.Vector3()
 
+/** From the middle of the ring to the tag: half the ring and the stem in globals.css. */
+const STEM = 17.5
+/** Where a tag may go, in order of preference. */
+const PLACES = [
+  { lift: 0, below: false },
+  { lift: 24, below: false },
+  { lift: 0, below: true },
+  { lift: 48, below: false },
+]
+
+/** Square pixels of overlap from which a tag is better left out. */
+const CROWDED = 60
+
+type Area = { x0: number; y0: number; x1: number; y1: number }
+/** Square pixels two areas have in common, counting a little space around them. */
+const shared = (a: Area, b: Area) =>
+  Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) + 6) *
+  Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) + 4)
+
 type HotspotsProps = {
   hotspots: Hotspot[]
   /** Section currently being viewed; its own marker is redundant. */
@@ -47,23 +66,57 @@ export function HotspotMarkers({ hotspots, currentSection }: HotspotsProps) {
 
   // Runs on every rendered frame, which with frameloop="demand" means exactly
   // when the camera moves or the canvas resizes, the only times this changes.
-  useFrame(({ camera, size }) => {
+  useFrame(({ camera, size, gl }) => {
+    const stage = Math.min(size.height, rigState.stage || size.height)
+    const { left, top } = gl.domElement.getBoundingClientRect()
+    // The sheet's own cells are in the way as much as another tag is.
+    const taken: Area[] = [...document.querySelectorAll('.sheet__block, .sheet__north, [data-dock]')].map((el) => {
+      const r = el.getBoundingClientRect()
+      return { x0: r.left - left, y0: r.top - top, x1: r.right - left, y1: r.bottom - top }
+    })
+    const placed = []
     for (const hotspot of hotspots) {
       const button = buttons.current.get(keyOf(hotspot))
       if (!button) continue
       projected.copy(hotspot.position).project(camera)
       const x = ((projected.x + 1) / 2) * size.width
       const y = ((1 - projected.y) / 2) * size.height
-      const half = button.offsetWidth / 2
-      const fits =
-        x - half >= 4 &&
-        x + half <= size.width - 4 &&
-        y - button.offsetHeight >= BAR_HEIGHT &&
-        y <= Math.min(size.height, rigState.stage || size.height) - 4
+      const tag = button.firstElementChild as HTMLElement
+      placed.push({ button, x, y, half: tag.offsetWidth / 2, tall: tag.offsetHeight })
+    }
+    // From the front to the back: a tag that is in the way of one nearer to the
+    // viewer goes up on a longer stem, where there is more room, or hangs down.
+    placed.sort((a, b) => b.y - a.y)
+    for (const { button, x, y, half, tall } of placed) {
+      let best: { area: Area; lift: number; below: boolean; cost: number } | null = null
+      for (const [rank, { lift, below }] of PLACES.entries()) {
+        const near = STEM + lift
+        const area = {
+          x0: x - half,
+          x1: x + half,
+          y0: below ? y + near : y - near - tall,
+          y1: below ? y + near + tall : y - near,
+        }
+        const fits = area.x0 >= 4 && area.x1 <= size.width - 4 && area.y0 >= BAR_HEIGHT && area.y1 <= stage - 4
+        if (!fits) continue
+        const cost = taken.reduce((sum, other) => sum + shared(area, other), 0) + rank
+        if (!best || cost < best.cost) best = { area, lift, below, cost }
+      }
+      const fits = best && y >= BAR_HEIGHT && y <= stage - 4
       button.style.visibility = fits ? '' : 'hidden'
+      if (!best || !fits) continue
+      button.style.setProperty('--lift', `${best.lift}px`)
+      button.toggleAttribute('data-below', best.below)
+      // Nowhere to go without lying on another: the ring alone will do.
+      const crowded = best.cost > CROWDED
+      button.toggleAttribute('data-bare', crowded)
+      if (!crowded) taken.push(best.area)
+      taken.push({ x0: x - 7, x1: x + 7, y0: y - 7, y1: y + 7 })
     }
   })
 
+  // On a phone the button for this is right below, and there is no room twice.
+  const narrow = useThree((state) => state.size.width < 640)
   if (hotspots.length === 0) return null
 
   return (
@@ -75,6 +128,7 @@ export function HotspotMarkers({ hotspots, currentSection }: HotspotsProps) {
         ) {
           return null
         }
+        if (narrow && hotspot.target.kind === 'procrastinate') return null
 
         const key = keyOf(hotspot)
 

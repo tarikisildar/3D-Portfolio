@@ -1,11 +1,19 @@
 'use client'
 
-import { useRef, useEffect, useState, useMemo } from 'react'
+import { useRef, useEffect, useLayoutEffect, useState, useMemo } from 'react'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useSharedModel } from './ModelContext'
-import { CameraRig, fovForAspect, type RigIntro } from './CameraRig'
-import { extractLooks, extractShots, deriveShots, fitShot, resolveShots, type PageType } from './shots'
+import { CameraRig, type RigIntro } from './CameraRig'
+import {
+  extractLooks,
+  extractShots,
+  deriveShots,
+  resolveShots,
+  shotFromLookAt,
+  type PageType,
+  type Shot,
+} from './shots'
 import { useProcrastinate } from './ProcrastinateContext'
 import { useChapter } from './ChapterContext'
 import type { Chapter } from '@/data/chapters'
@@ -16,6 +24,17 @@ import { setStageMoving } from './stageStatus'
 import { ApartmentRoom } from './apartment/ApartmentRoom'
 import { tour, useTour } from './apartment/tour'
 import { createRoute, planPose, roomToWorld } from './apartment/route'
+import { arrival, useArrival } from './arrival/arrival'
+import {
+  axesFor,
+  fitCamera,
+  fovForAspect,
+  isTall,
+  overviewInsets,
+  overviewPoints,
+} from './arrival/overview'
+import { reducedMotion } from './motion'
+import { rigState } from './rigState'
 
 // Where the room sits, which model to load and any pre-Blender fallback shots
 // all come from the active chapter now — see src/data/chapters.ts. Camera shots
@@ -24,14 +43,6 @@ import { createRoute, planPose, roomToWorld } from './apartment/route'
 // The ~300 lines that used to sit here (a hardcoded position table, an
 // on-screen debug panel for copying coordinates out of the running site, and a
 // camera animator built on module-level mutable singletons) are gone.
-
-/** The cut walls, in metres: what has to fit above the floor in the overview. */
-const OVERVIEW_HEIGHT = 1.4
-/** How far a marker's label reaches above its object in the overview, in metres. */
-const MARKER_HEIGHT = 0.62
-const UP = new THREE.Vector3(0, 1, 0)
-/** --bar-h in pixels. The stage runs up behind the top bar. */
-const BAR_HEIGHT = 52
 
 interface RoomSceneProps {
   page: PageType;
@@ -164,6 +175,37 @@ function VideoScreen({
   )
 }
 
+type Overview = NonNullable<NonNullable<Chapter['baked']>['overview']>
+
+/** The whole flat from above, filling what the page chrome leaves free. */
+function overviewShot(
+  chapter: Chapter,
+  overview: Overview,
+  width: number,
+  height: number,
+  sheet?: { left: number; bottom: number }
+): Shot {
+  const angle = isTall(width, height) ? overview.tall : overview.wide
+  const axes = axesFor(angle)
+  const fov = fovForAspect(angle.fov, width / height)
+  const fit = fitCamera(axes, overviewPoints(overview), fov, width, height, overviewInsets(width, sheet))
+  const [right, up, ahead] = [axes.right, axes.up, axes.ahead].map((v) => new THREE.Vector3(...v))
+
+  const toWorld = roomToWorld(chapter)
+  const turned = new THREE.Matrix4().makeBasis(right, up, ahead.clone().negate())
+  return {
+    position: new THREE.Vector3()
+      .addScaledVector(right, fit.across)
+      .addScaledVector(up, fit.along)
+      .addScaledVector(ahead, fit.depth)
+      .applyMatrix4(toWorld),
+    quaternion: new THREE.Quaternion().setFromRotationMatrix(
+      new THREE.Matrix4().extractRotation(toWorld).multiply(turned)
+    ),
+    fov: angle.fov,
+  }
+}
+
 export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
   const { roomModel } = useSharedModel()
   const { chapter, pending } = useChapter()
@@ -191,6 +233,13 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
   const [placedKey, setPlacedKey] = useState<string | null>(null)
   // A baked room is black until its first light has been added up.
   const [litKey, setLitKey] = useState<string | null>(null)
+  const fallbackShots = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(chapter.fallbackShots ?? {}).map(([page, view]) => [page, shotFromLookAt(view)])
+      ) as Partial<Record<PageType, Shot>>,
+    [chapter]
+  )
   // Auto-framing needs the real viewport shape: the scene is a wide letterbox.
   const aspect = useThree((s) => s.size.width / s.size.height)
 
@@ -216,7 +265,7 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
       extractHotspots(roomRef.current, {
         // Only hand-composed shots: auto-framed ones stare at the middle of the
         // bounding box, which is not an object anyone would click.
-        composedShots: { ...chapter.fallbackShots, ...authored },
+        composedShots: { ...fallbackShots, ...authored },
         sections: chapter.sections,
         // No screen to play on means no procrastinate marker either.
         screenPosition: chapter.videos?.length ? screenPosition : undefined,
@@ -231,65 +280,21 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
       radius: sphere.radius,
       footprint: Math.hypot(size.x, size.z) / 2,
     })
-  }, [roomModel, aspect, chapter])
+  }, [roomModel, aspect, chapter, fallbackShots])
 
   // As numbers: the size object is replaced whenever the render loop starts or
   // stops, and framing the room again on each of those would never end.
   const width = useThree((s) => s.size.width)
   const height = useThree((s) => s.size.height)
-  const { stop, sheet } = useTour()
+  const { stop, stops, asked, sheet } = useTour()
   const shots = useMemo(() => {
-    const resolved = resolveShots(authoredShots, chapter.fallbackShots, derivedShots)
+    const resolved = resolveShots(authoredShots, fallbackShots, derivedShots)
     const overview = chapter.baked?.overview
     if (!overview) return resolved
 
-    const toWorld = roomToWorld(chapter)
-    for (const [section, view] of Object.entries(chapter.baked?.shots ?? {})) {
-      if (!view) continue
-      const position = new THREE.Vector3(...view.position).applyMatrix4(toWorld)
-      const target = new THREE.Vector3(...view.target).applyMatrix4(toWorld)
-      const quaternion = new THREE.Quaternion().setFromRotationMatrix(
-        new THREE.Matrix4().lookAt(position, target, UP)
-      )
-      resolved[section as PageType] = { position, quaternion, fov: view.fov }
-    }
-    const corners = overview.areas.flatMap(([x0, z0, x1, z1]) =>
-      [0, OVERVIEW_HEIGHT].flatMap((y) => [
-        new THREE.Vector3(x0, y, z0),
-        new THREE.Vector3(x1, y, z0),
-        new THREE.Vector3(x0, y, z1),
-        new THREE.Vector3(x1, y, z1),
-      ])
-    )
-    for (const corner of corners) corner.applyMatrix4(toWorld)
-    // The labels stand on tall things at the back; leave them room as well.
-    for (const { position } of hotspots) {
-      corners.push(position.clone().addScaledVector(UP, MARKER_HEIGHT * chapter.transform.scale))
-    }
-    const phone = width < 640
-    const angle = width < height * 1.2 ? overview.tall : overview.wide
-    const turn = THREE.MathUtils.degToRad(angle.turn)
-    const tilt = THREE.MathUtils.degToRad(angle.tilt)
-    const from = new THREE.Vector3(
-      -Math.sin(turn) * Math.cos(tilt),
-      Math.sin(tilt),
-      Math.cos(turn) * Math.cos(tilt)
-    ).transformDirection(toWorld)
-    const quaternion = new THREE.Quaternion().setFromRotationMatrix(
-      new THREE.Matrix4().lookAt(from, new THREE.Vector3(), new THREE.Vector3(0, 1, 0))
-    )
-    // Fill what the page chrome leaves free, an open sheet included.
-    const home = fitShot(
-      { position: from, quaternion, fov: angle.fov },
-      corners,
-      fovForAspect(angle.fov, width / height),
-      { width, height },
-      phone
-        ? { top: BAR_HEIGHT + (sheet.bottom ? 8 : 56), right: 10, bottom: Math.max(52, sheet.bottom), left: 10 }
-        : { top: BAR_HEIGHT + 10, right: 40, bottom: 20, left: Math.max(40, sheet.left) }
-    )
+    const home = overviewShot(chapter, overview, width, height, sheet)
     return { ...resolved, home }
-  }, [authoredShots, chapter, derivedShots, width, height, sheet, hotspots])
+  }, [authoredShots, chapter, fallbackShots, derivedShots, width, height, sheet])
   const videoScreen = useMemo(
     () => roomModel?.scene.getObjectByName('screen_procrastinate') ?? null,
     [roomModel]
@@ -323,7 +328,14 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
     )
   }, [looks, chapter])
   // Walking round the flat ends where anything else begins.
-  useEffect(() => tour.leave(), [page, chapter, procrastinateMode, pending])
+  const scene = [page, chapter.id, procrastinateMode, pending].join()
+  const lastScene = useRef(scene)
+  useEffect(() => {
+    // Not when it first appears: a link may have asked for a viewpoint.
+    if (lastScene.current === scene) return
+    lastScene.current = scene
+    tour.leave()
+  }, [scene])
 
   const route = useMemo(
     () => (chapter.baked?.plan ? createRoute(chapter.baked.plan, roomToWorld(chapter)) : undefined),
@@ -344,8 +356,38 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
     [bounds, roomModel]
   )
 
+  // The first room of a visit rises out of the floor plan drawn on the page,
+  // which was framed by the same numbers for the stage this page shows.
+  const { phase } = useArrival()
+  const rising = phase === 'rising'
+  // A link to a view of the room goes on to it once the room has arrived.
+  useEffect(() => {
+    if (!asked || phase !== 'done' || pending) return
+    if (stops.some(({ id }) => id === asked)) tour.go(asked)
+  }, [asked, stops, phase, pending])
+  const opening = useMemo(() => {
+    const overview = chapter.baked?.overview
+    if (!roomModel || !overview || pending || !arrival.hasPlan()) return null
+    return overviewShot(chapter, overview, width, rigState.stage || height)
+    // Decided once per room: a window resized later is no new arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomModel])
+
+  const visible = Boolean(
+    roomModel &&
+      placedKey === roomModel.scene.uuid &&
+      (!roomModel.maps || litKey === roomModel.scene.uuid)
+  )
+  useLayoutEffect(() => {
+    if (!visible) return
+    // For DevTools: how long a visitor waited.
+    performance.mark('room-shown')
+    if (opening) arrival.begin(reducedMotion())
+    else arrival.end()
+  }, [visible, opening])
+
   // A playing video needs frames just as much as a moving camera does.
-  const busy = cameraMoving || procrastinateMode
+  const busy = cameraMoving || procrastinateMode || rising
   useEffect(() => {
     onBusyChange?.(busy)
   }, [busy, onBusyChange])
@@ -353,8 +395,8 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
   // Published for page-level choreography (useStageNavigation), which waits
   // for the camera to land before scrolling the content.
   useEffect(() => {
-    setStageMoving(cameraMoving)
-  }, [cameraMoving])
+    setStageMoving(cameraMoving || rising)
+  }, [cameraMoving, rising])
 
   if (!roomModel) return null;
 
@@ -364,6 +406,7 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
         shot={activeShot}
         onMovingChange={setCameraMoving}
         intro={intro}
+        start={opening && page === 'home' ? shots.home : opening}
         holdIntro={pending !== null}
         onPlaced={setPlacedKey}
         route={route}
@@ -385,10 +428,7 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
         ref={roomRef}
         // Bounds, shots and hotspots are still read from it while hidden:
         // Box3 and raycasting ignore visibility.
-        visible={
-          placedKey === roomModel.scene.uuid &&
-          (!roomModel.maps || litKey === roomModel.scene.uuid)
-        }
+        visible={visible}
         position={chapter.transform.position}
         scale={chapter.transform.scale}
         rotation={chapter.transform.rotation}
@@ -401,7 +441,7 @@ export function RoomScene({ page, onBusyChange }: RoomSceneProps) {
           they would slide around the screen; and while travelling, where they
           would dot the overhead plan waiting under the map. They fade back in
           on arrival. */}
-      {!procrastinateMode && !cameraMoving && !pending && !stop && (
+      {!procrastinateMode && !cameraMoving && phase === 'done' && !pending && !stop && (
         <HotspotMarkers hotspots={hotspots} currentSection={page} />
       )}
 

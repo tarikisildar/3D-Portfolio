@@ -29,11 +29,16 @@ export const NUREMBERG: Chapter = {
         [-5.6, -3.36, -1.16, 3.36],
         [-1.16, -3.36, 4.42, -0.9],
       ],
+      // The tops of the marker labels: `hotspot_*` in the model, plus 0.62 m.
+      reach: [
+        [-4.86, 2.24, -2.88],
+        [-4.84, 1.94, 2.15],
+        [-3.68, 1.48, -1.17],
+        [-4.72, 1.64, -0.45],
+        [-1.55, 1.98, -2.95],
+      ],
       wide: { turn: -16, tilt: 38, fov: 28 },
       tall: { turn: 25, tilt: 50, fov: 30 },
-    },
-    shots: {
-      projects: { position: [-2.2, 1.22, 0.85], target: [-4.7, 0.74, 1.72], fov: 36 },
     },
     looks: {
       desk: 'Desk',
@@ -44,6 +49,10 @@ export const NUREMBERG: Chapter = {
       kitchen: 'Kitchen',
       coffee: 'Coffee corner',
     },
+    walk: 'window',
+    greets: { hall: 'hall' },
+    weather: true,
+    boombox: true,
     plan,
   },
   // The apartment is ~10.9m x 6.5m against Munich's ~3m square, and the model

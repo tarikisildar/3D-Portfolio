@@ -1,10 +1,8 @@
 'use client'
 
-import { useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
-import * as THREE from 'three'
 import { useChapter } from './ChapterContext'
 import type { PageType } from './shots'
+import { useTour } from './apartment/tour'
 import styles from './DrawingSheet.module.css'
 
 /**
@@ -16,11 +14,11 @@ import styles from './DrawingSheet.module.css'
  * hard bottom edge of the viewport into the edge of a sheet rather than the
  * edge of a widget.
  *
- * The north point is live. It turns as the camera does, so it keeps pointing
- * at the room's north while the view swings between shots.
+ * The north point is live. It turns as the camera does (see SheetHeading), so
+ * it keeps pointing at the room's north while the view swings between shots.
  */
 
-const VIEW_NAMES: Record<PageType, string> = {
+export const VIEW_NAMES: Record<PageType, string> = {
   home: 'Overview',
   about: 'About',
   projects: 'Projects',
@@ -30,11 +28,20 @@ const VIEW_NAMES: Record<PageType, string> = {
   procrastinate: 'Screen',
 }
 
-/** CSS variable the north point reads its rotation from. */
-const HEADING_VAR = '--sheet-heading'
+/** One object for good: a new one would make React clear the figure. */
+const UNKNOWN = { __html: '' }
 
-export function DrawingSheet({ view }: { view: PageType }) {
+type Props = {
+  view: PageType
+  /** The room is not on the stage yet, or will not be, for the reason in `note`. */
+  drawing: boolean
+  note: string
+}
+
+export function DrawingSheet({ view, drawing, note }: Props) {
   const { chapter, all } = useChapter()
+  const { stops, stop } = useTour()
+  const place = view === 'procrastinate' ? undefined : stops.find(({ id }) => id === stop)
   const [from, to] = chapter.period
   const sheet = all.findIndex((c) => c.id === chapter.id) + 1
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -63,7 +70,7 @@ export function DrawingSheet({ view }: { view: PageType }) {
         </svg>
       </div>
 
-      <dl className="sheet__block">
+      <dl className="sheet__block" data-visiting={place ? '' : undefined}>
         <div className="sheet__cell sheet__cell--sheet">
           <dt>Sheet</dt>
           <dd className="u-figures">
@@ -71,7 +78,7 @@ export function DrawingSheet({ view }: { view: PageType }) {
             <span className="sheet__of">/{pad(all.length)}</span>
           </dd>
         </div>
-        <div className="sheet__cell">
+        <div className="sheet__cell sheet__cell--place">
           <dt>Place</dt>
           <dd className="sheet__place">{chapter.city}</dd>
         </div>
@@ -81,39 +88,27 @@ export function DrawingSheet({ view }: { view: PageType }) {
             {from}&ndash;{to ?? 'now'}
           </dd>
         </div>
-        <div className="sheet__cell sheet__cell--wide">
+        <div className="sheet__cell sheet__cell--wide sheet__cell--view">
           <dt>View</dt>
-          <dd>{VIEW_NAMES[view]}</dd>
+          <dd>{place?.label ?? VIEW_NAMES[view]}</dd>
         </div>
+        {drawing && (
+          <div className={`sheet__cell ${styles.progress}`}>
+            <dt>{note ? 'Room' : 'Drawing'}</dt>
+            {note ? (
+              <dd>{note}</dd>
+            ) : (
+              // Written by the script in the page as the downloads come in.
+              <dd
+                data-percent=""
+                className="u-figures"
+                suppressHydrationWarning
+                dangerouslySetInnerHTML={UNKNOWN}
+              />
+            )}
+          </div>
+        )}
       </dl>
     </div>
   )
-}
-
-const forward = new THREE.Vector3()
-
-/**
- * Lives inside the Canvas and publishes the camera's compass heading as a CSS
- * variable, which the north point outside the Canvas rotates by.
- *
- * World -Z is taken as north. Writes only when the heading actually changes,
- * and only runs on rendered frames, so an idle room costs nothing.
- */
-export function SheetHeading() {
-  const last = useRef<number | null>(null)
-
-  useFrame(({ camera }) => {
-    camera.getWorldDirection(forward)
-    // Looking straight down there is no meaningful horizontal heading; keep
-    // the previous one rather than letting the needle spin.
-    if (Math.hypot(forward.x, forward.z) < 1e-3) return
-    const heading = THREE.MathUtils.radToDeg(Math.atan2(forward.x, -forward.z))
-    if (last.current !== null && Math.abs(heading - last.current) < 0.1) return
-    last.current = heading
-    // Facing east puts north on your left, so the needle turns the opposite
-    // way to the camera.
-    document.documentElement.style.setProperty(HEADING_VAR, `${-heading}deg`)
-  })
-
-  return null
 }

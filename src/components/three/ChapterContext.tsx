@@ -35,6 +35,11 @@ function eraFromLocation(): string | null {
   return new URLSearchParams(window.location.search).get(ERA_PARAM)
 }
 
+/** Id of the chapter the address asks for. */
+export function chapterInAddress() {
+  return getChapter(eraFromLocation() ?? DEFAULT_CHAPTER_ID).id
+}
+
 /**
  * Write the chapter into the URL without a Next navigation.
  *
@@ -46,6 +51,8 @@ function eraFromLocation(): string | null {
 function writeEra(id: string, mode: 'push' | 'replace') {
   if (typeof window === 'undefined') return
   const url = new URL(window.location.href)
+  // A view of the room being left means nothing in the next.
+  for (const name of ['stop', 'time', 'lamps']) url.searchParams.delete(name)
   if (id === DEFAULT_CHAPTER_ID) url.searchParams.delete(ERA_PARAM)
   else url.searchParams.set(ERA_PARAM, id)
   const next = url.pathname + url.search + url.hash
@@ -59,15 +66,25 @@ export function ChapterProvider({ children }: { children: React.ReactNode }) {
   // Set while responding to Back/Forward, so committing does not push a new
   // entry on top of the one the browser just moved to.
   const fromHistory = useRef(false)
+  // The state as of the last call. Kept beside it because changing the address
+  // or another state from inside a setState updater runs during rendering.
+  const at = useRef({ id: DEFAULT_CHAPTER_ID, pending: null as string | null })
+  const settle = useCallback((next: string) => {
+    at.current.id = next
+    setId(next)
+  }, [])
+  const depart = useCallback((next: string | null) => {
+    at.current.pending = next
+    setPendingId(next)
+  }, [])
 
   const goTo = useCallback(
     (next: string) => {
       const target = getChapter(next)
-      if (target.id === id) return
       // Ignore a second request while one is already in flight.
-      setPendingId((current) => current ?? target.id)
+      if (target.id !== at.current.id && !at.current.pending) depart(target.id)
     },
-    [id]
+    [depart]
   )
 
   // Deep link on first load: /about?era=nuremberg lands you there directly,
@@ -76,38 +93,32 @@ export function ChapterProvider({ children }: { children: React.ReactNode }) {
     const era = eraFromLocation()
     if (era && era !== DEFAULT_CHAPTER_ID) {
       const target = getChapter(era)
-      if (target.id !== DEFAULT_CHAPTER_ID) setId(target.id)
+      if (target.id !== DEFAULT_CHAPTER_ID) settle(target.id)
     }
-  }, [])
+  }, [settle])
 
   // Back/Forward should replay the journey, not jump.
   useEffect(() => {
     const onPop = () => {
       const era = eraFromLocation() ?? DEFAULT_CHAPTER_ID
       const target = getChapter(era)
-      setId((current) => {
-        if (current === target.id) return current
-        fromHistory.current = true
-        setPendingId(target.id)
-        return current
-      })
+      if (at.current.id === target.id) return
+      fromHistory.current = true
+      depart(target.id)
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
-  }, [])
+  }, [depart])
 
   const commit = useCallback(() => {
-    setPendingId((current) => {
-      if (current) {
-        setId(current)
-        writeEra(current, fromHistory.current ? 'replace' : 'push')
-        fromHistory.current = false
-      }
-      return current
-    })
-  }, [])
+    const { pending } = at.current
+    if (!pending) return
+    settle(pending)
+    writeEra(pending, fromHistory.current ? 'replace' : 'push')
+    fromHistory.current = false
+  }, [settle])
 
-  const finish = useCallback(() => setPendingId(null), [])
+  const finish = useCallback(() => depart(null), [depart])
 
   const chapter = useMemo(() => getChapter(id), [id])
   const pending = useMemo(() => (pendingId ? getChapter(pendingId) : null), [pendingId])

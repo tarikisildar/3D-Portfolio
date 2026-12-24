@@ -1,5 +1,5 @@
 import type * as THREE from 'three'
-import type { Effect } from './effects'
+import type { Effect, Pane } from './effects'
 
 /**
  * What the separate things in the room do when they are clicked.
@@ -9,14 +9,14 @@ import type { Effect } from './effects'
  *
  *   registerRoomObject('kettle', {
  *     label: 'Kettle',
- *     onActivate: ({ pan, move }) => { play('pour', { pan }); move('tilt') },
+ *     onActivate: ({ pan, move }) => { play('moka', { pan }); move('simmer') },
  *   })
  *
  * An id with no node in the loaded room is simply never found, so handlers can
  * be registered before the thing has been modelled.
  */
 
-export type Motion = 'hop' | 'shake' | 'tilt' | 'sway' | 'swing' | 'spin'
+export type Motion = 'hop' | 'shake' | 'simmer' | 'sway' | 'swing' | 'spin'
 
 export type ObjectContext = {
   /** The model's node, at rest pose. Prefer move() to changing it. */
@@ -26,7 +26,7 @@ export type ObjectContext = {
   /** Play a short movement. Does nothing with reduced motion. */
   move: (motion: Motion) => void
   /** Steam from its top or a warm glow, for a few seconds. Also not with reduced motion. */
-  effect: (effect: Effect) => void
+  effect: (effect: Effect, pane?: Pane) => void
 }
 
 export type RoomObject = {
@@ -41,7 +41,9 @@ export type RoomObject = {
    */
   pulse?: () => number
   isActive?: () => boolean
-  /** What it swings from, in metres of the room, if not the top of itself. */
+  /** Tells when isActive() may have changed, so that an idle room looks again. */
+  subscribe?: (listener: () => void) => () => void
+  /** What it swings from, in metres of the room, if not the top of itself. Ignored in rooms where that is not near it. */
   hangsFrom?: [x: number, y: number, z: number]
 }
 
@@ -54,6 +56,7 @@ export function registerRoomObject(id: string, object: RoomObject) {
   }
 }
 
+export const roomObjects = () => registry.values()
 export const roomObject = (id: string) => registry.get(id)
 
 export function labelOf(object: RoomObject) {

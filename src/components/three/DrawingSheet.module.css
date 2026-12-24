@@ -10,3 +10,15 @@
     repeating-linear-gradient(to right, var(--page-ink) 0 1px, transparent 1px 12px) 0 0 / 100% 3px no-repeat,
     var(--page-plaster);
 }
+
+/* Only while there is something to report, which without JavaScript is never. */
+.progress {
+  display: none;
+  min-width: 5rem;
+}
+[data-drawing] .progress {
+  display: block;
+}
+[data-rising] .progress {
+  display: none;
+}

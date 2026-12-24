@@ -1,5 +1,5 @@
 import type { AboutData } from '@/data/about'
-import type { PageType, Shot } from '@/components/three/shots'
+import type { PageType } from '@/components/three/shots'
 
 /**
  * The parts of the site that are specific to a time and place.
@@ -65,7 +65,14 @@ export type FloorPlan = {
   }[]
   /** Where each lamp is drawn: near enough to find it, clear of its neighbours. */
   lamps: Record<string, [number, number]>
+  /** Outlines of what stands in the rooms, as x, z, x, z and so on. */
+  furniture?: number[][]
+  /** Dimension lines: from, to, and what is written on them. */
+  dimensions?: { line: Rect; label: string }[]
 }
+
+/** A camera placed by hand: where it stands, what it looks at, its lens. */
+export type LookAt = { position: Metres; target: Metres; fov: number }
 
 export type Chapter = {
   /** Stable id; also the model filename under public/models/rooms/. */
@@ -121,16 +128,25 @@ export type Chapter = {
     overview?: {
       /** Floor areas that must be in frame. */
       areas: Rect[]
+      /** Tall things the frame must clear as well, such as marker labels. */
+      reach?: Metres[]
       wide: OverviewAngle
       tall: OverviewAngle
     }
-    /**
-     * Section views that replace the model's own `shot_<section>` cameras, in
-     * metres of the room: a stage of another shape wants another picture.
-     */
-    shots?: Partial<Record<string, { position: Metres; target: Metres; fov: number }>>
     /** Places to look from, authored as `look_<id>` cameras, with their names. */
     looks?: Record<string, string>
+    /** The one of them a walk round the flat starts at; otherwise the first. */
+    walk?: string
+    /** A lamp that is lit while somebody stands there after dark, by place. */
+    greets?: Record<string, string>
+    /** Its windows show the weather in Nuremberg, which is what /api/weather knows. */
+    weather?: boolean
+    /** Leave the keep and the spires out of the town seen through the windows. */
+    plainView?: boolean
+    /** Metres at which the walls are cut in the overview. */
+    cut?: number
+    /** There is an `object_boombox` that plays music. */
+    boombox?: boolean
     /** The drawing visitors find their way around with. */
     plan?: FloorPlan
   }
@@ -171,7 +187,7 @@ export type Chapter = {
   /**
    * Shots for rooms that do not yet have `shot_*` cameras authored in Blender.
    * New chapters should author cameras in the .blend instead of adding entries
-   * here; this exists so Munich keeps working untouched.
+   * here; this exists so Munich keeps working untouched. In world space.
    */
-  fallbackShots?: Partial<Record<PageType, Shot>>
+  fallbackShots?: Partial<Record<PageType, LookAt>>
 }

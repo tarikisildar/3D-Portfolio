@@ -5,6 +5,8 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { PerspectiveCamera } from '@react-three/drei'
 import * as THREE from 'three'
 import type { Shot } from './shots'
+import { fovForAspect } from './arrival/overview'
+import { reducedMotion } from './motion'
 import { rigState } from './rigState'
 import { onStageHeight } from './stageStatus'
 
@@ -25,36 +27,6 @@ const MAX_ARC_HEIGHT = 2.2
 /** Smootherstep: zero velocity *and* zero acceleration at both ends. */
 function ease(t: number): number {
   return t * t * t * (t * (t * 6 - 15) + 10)
-}
-
-/**
- * Aspect the shots were framed at. Blender renders 16:9 by default and the
- * cameras were composed looking through Numpad0, so that is what the framing
- * was judged against.
- */
-const AUTHORED_ASPECT = 16 / 9
-
-/**
- * Vertical field of view is the wrong thing to hold constant.
- *
- * three's `fov` is vertical, so on a tall phone a shot authored for a wide
- * viewport keeps its vertical extent and loses width — you end up looking at
- * carpet with the furniture cropped off either side. Holding the *horizontal*
- * field instead preserves the composition the room was actually framed with.
- *
- * Clamped, because a strict horizontal lock on a tall viewport solves to well
- * over 100 degrees, which is both a fisheye and — with these dollhouse rooms —
- * mostly empty background above the half-height walls. Past the clamp the shot
- * is allowed to crop rather than distort.
- */
-const MAX_ADAPTED_FOV = 62
-
-export function fovForAspect(authoredFov: number, aspect: number): number {
-  if (!aspect || !Number.isFinite(aspect)) return authoredFov
-  const halfWidth = Math.tan((authoredFov * Math.PI) / 360) * AUTHORED_ASPECT
-  const adapted = (Math.atan(halfWidth / aspect) * 360) / Math.PI
-  // Never *narrower* than authored: on wide screens the shot stays as framed.
-  return Math.min(Math.max(adapted, authoredFov), MAX_ADAPTED_FOV)
 }
 
 /**
@@ -87,6 +59,8 @@ const MAX_WALK = 4.4
 /** World units of climb beyond which a move is between overview and inside. */
 const DIVE_HEIGHT = 3
 const DIVE_SECONDS = 2.6
+/** On a cold load, how long the walls rise before the camera sets off. */
+const RISE_FIRST = 0.55
 /** How far ahead the camera's attention is when standing in the room. */
 const DIVE_FOCUS = 3
 /** How quickly the view follows a drag, and comes back after it. */
@@ -120,13 +94,6 @@ export type RigIntro = {
   centre: THREE.Vector3
   /** Half the diagonal of the room's floor plan. */
   footprint: number
-}
-
-function prefersReducedMotion() {
-  return (
-    typeof window !== 'undefined' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  )
 }
 
 /**
@@ -178,6 +145,11 @@ type CameraRigProps = {
   /** Room to arrive into from overhead; see INTRO_DURATION. */
   intro?: RigIntro | null
   /**
+   * Appear here instead of overhead: the view the drawn plan on the page was
+   * made for, so the walls can rise out of its lines.
+   */
+  start?: Shot | null
+  /**
    * Wait at the overhead start instead of descending. Set while the map
    * transition still covers the stage, so the arrival is seen rather than
    * played behind the curtain, and the map lifts onto a view of the plan.
@@ -219,6 +191,7 @@ export function CameraRig({
   immediate = false,
   onMovingChange,
   intro,
+  start: opening,
   holdIntro = false,
   onPlaced,
   route,
@@ -351,14 +324,31 @@ export function CameraRig({
   useEffect(() => {
     const camera = cameraRef.current
     if (!camera) return
+    let wait = 0
 
     // A new room has just been put in place: descend into it from above.
     if (intro && intro.key !== introKey.current) {
-      if (immediate || prefersReducedMotion()) {
+      if (immediate || reducedMotion()) {
         introKey.current = intro.key
         rigState.arrival = 1
         // No descent: the camera goes straight to the shot below.
         placed.current?.(intro.key)
+      } else if (opening) {
+        introKey.current = intro.key
+        rigState.arrival = 1
+        base.current.position.copy(opening.position)
+        base.current.quaternion.copy(opening.quaternion)
+        base.current.fov = opening.fov
+        camera.position.copy(opening.position)
+        camera.quaternion.copy(opening.quaternion)
+        to.current = opening
+        placed.current?.(intro.key)
+        if (shot === opening) {
+          invalidate()
+          return
+        }
+        // Another page's view: wait for the walls, then go down to it.
+        wait = RISE_FIRST
       } else {
         const fov = fovForAspect(shot.fov, aspect)
         const start = introPose(shot, intro, fov, aspect)
@@ -409,7 +399,7 @@ export function CameraRig({
       }
     }
 
-    const isFirstPlacement = immediate || to.current === null || prefersReducedMotion()
+    const isFirstPlacement = immediate || to.current === null || reducedMotion()
 
     if (isFirstPlacement) {
       base.current.position.copy(shot.position)
@@ -480,12 +470,12 @@ export function CameraRig({
       }
       duration.current = DIVE_SECONDS
     }
-    elapsed.current = 0
+    elapsed.current = -wait
     to.current = shot
     animating.current = true
     notify.current?.(true)
     invalidate()
-  }, [shot, immediate, invalidate, aspect, intro, holdIntro, route])
+  }, [shot, immediate, invalidate, aspect, intro, opening, holdIntro, route])
 
   // Make sure the render loop is not left pinned open if we unmount mid-move.
   useEffect(() => () => notify.current?.(false), [])
@@ -500,7 +490,7 @@ export function CameraRig({
 
     if (animating.current) {
       elapsed.current += step
-      const raw = Math.min(elapsed.current / duration.current, 1)
+      const raw = THREE.MathUtils.clamp(elapsed.current / duration.current, 0, 1)
       const t = ease(raw)
       rigState.arrival = landing.current ? t : 1
 
@@ -613,7 +603,7 @@ export function CameraRig({
     // that shape, whose picture simply carries on below it. The canvas itself
     // never changes size, so nothing is reallocated or stretched on the way.
     const visible = Math.min(rigState.stage || canvasHeight, canvasHeight)
-    if (composed.current === 0 || prefersReducedMotion()) composed.current = visible
+    if (composed.current === 0 || reducedMotion()) composed.current = visible
     composed.current = THREE.MathUtils.damp(composed.current, visible, STAGE_DAMPING, step)
     if (Math.abs(composed.current - visible) < 0.5) composed.current = visible
     else invalidate()

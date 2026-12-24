@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useChapter } from '@/components/three/ChapterContext'
+import sheet from '@/components/three/arrival/StageSheet.module.css'
 
 /**
  * Name on the left, era on the right.
@@ -22,8 +23,10 @@ export function TopBar() {
 
   return (
     <header
-      className="site-topbar screen-only fixed inset-x-0 top-0 z-40 border-b border-[var(--rule-soft)]
-                 bg-[var(--veil)] backdrop-blur-md"
+      // data-night comes and goes with the stage behind it; see StageSheet.tsx.
+      suppressHydrationWarning
+      className={`site-topbar screen-only fixed inset-x-0 top-0 z-40 border-b border-[var(--rule-soft)]
+                 bg-[var(--veil)] backdrop-blur-md transition-colors duration-300 ${sheet.afterDark}`}
     >
       <div className="mx-auto flex h-[var(--bar-h)] max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <Link

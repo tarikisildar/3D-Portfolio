@@ -31,6 +31,10 @@ export type LightState = {
   lamps: LampInfo[]
   /** Lamps the visitor has touched. Anything else follows the daylight. */
   touched: Readonly<Record<string, boolean>>
+  /** Lit while the visitor stands beside it after dark, unless they decide otherwise. */
+  greeting: string | null
+  /** A whole day is being played. */
+  playing: boolean
   /** The stage is showing night, so whatever is drawn over it should be light. */
   dark: boolean
 }
@@ -41,9 +45,16 @@ let state: LightState = {
   scrubbing: false,
   lamps: [],
   touched: {},
+  greeting: null,
+  playing: false,
   dark: false,
 }
 const listeners = new Set<() => void>()
+
+/** Milliseconds a played day takes. */
+const DAY_PLAYS_FOR = 15_000
+/** Darkness from which a lamp greets whoever comes by. */
+const GREETING_FROM = 0.3
 
 function set(next: Partial<LightState>) {
   state = { ...state, ...next }
@@ -64,8 +75,40 @@ export const lightStore = {
   },
   tick: () => set({ now: new Date() }),
   choose: (minutes: number | null, scrubbing = false) =>
-    set({ chosen: minutes, scrubbing, now: new Date() }),
-  choosePreset: (preset: TimePreset) => set({ chosen: presetMinutes(preset), scrubbing: false }),
+    set({ chosen: minutes, scrubbing, playing: false, now: new Date() }),
+  choosePreset: (preset: TimePreset) =>
+    set({ chosen: presetMinutes(preset), scrubbing: false, playing: false }),
+  greet(lamp: string | null) {
+    if (lamp !== state.greeting) set({ greeting: lamp })
+  },
+  /** Run through 24 hours, from the time shown, and end up at the real one. */
+  playDay() {
+    const from = minutesIn(state)
+    const start = performance.now()
+    set({ playing: true, chosen: from, scrubbing: true, now: new Date() })
+    const step = (time: number) => {
+      // Something else was chosen, or it was stopped.
+      if (!state.playing) return
+      const share = Math.max(0, time - start) / DAY_PLAYS_FOR
+      if (share >= 1) set({ playing: false, chosen: null, scrubbing: false, now: new Date() })
+      else {
+        set({ chosen: (from + share * 1440) % 1440 })
+        requestAnimationFrame(step)
+      }
+    }
+    requestAnimationFrame(step)
+  },
+  /** Stay at whatever time it has come to. */
+  stopDay() {
+    if (state.playing) set({ playing: false, chosen: Math.round(state.chosen ?? 0) % 1440, scrubbing: false })
+  },
+  /** Take over a time and lamps from a link. */
+  restore(minutes: number | null, lit: string[] | null) {
+    set({
+      ...(minutes === null ? {} : { chosen: minutes }),
+      ...(lit ? { touched: Object.fromEntries(state.lamps.map(({ id }) => [id, lit.includes(id)])) } : {}),
+    })
+  },
   toggleLamp(id: string) {
     const on = !isLampOn(state, id)
     set({ touched: { ...state.touched, [id]: on } })
@@ -87,6 +130,7 @@ export function elevationAt(s: LightState, minutes: number) {
 
 export function isLampOn(s: LightState, id: string) {
   if (id in s.touched) return s.touched[id]
+  if (s.greeting === id && darkness(elevationAt(s, minutesIn(s))) > GREETING_FROM) return true
   const index = s.lamps.findIndex((lamp) => lamp.id === id)
   if (index < 0 || !s.lamps[index].evening) return false
   // People do not switch everything on at once. Spreading the thresholds makes

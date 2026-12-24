@@ -18,6 +18,8 @@ const COOL_DOWN = 0.38
 /** Seconds the sky takes to travel to a chosen time, however far it is. */
 const SKY_TRAVEL = 2.8
 const FADE_IN = 0.5
+/** How much daylight a closed cloud cover keeps out. */
+const CLOUD_SHADE = 0.4
 
 /**
  * Exposure for a room at MEAN_REFERENCE brightness, and how much of any
@@ -40,13 +42,27 @@ const NIGHT_BALANCE = 0.24
 const FILAMENT_COLD = new THREE.Color(1, 0.42, 0.12)
 const white = new THREE.Color(1, 1, 1)
 
-type Lamp = { group: LightGroup; heat: number; on: boolean; brightness: number }
+const DAY = 24 * 60
+/** Minutes from one time of day to another, the short way round the clock. */
+const between = (from: number, to: number) => ((((to - from) % DAY) + DAY * 1.5) % DAY) - DAY / 2
+const wrap = (minutes: number) => ((minutes % DAY) + DAY) % DAY
+
+type Lamp = {
+  group: LightGroup
+  heat: number
+  on: boolean
+  brightness: number
+  /** Moment of the arrival, in seconds, before which it stays dark. */
+  after: number
+}
 
 export class LightRig {
   readonly lamps = new Map<string, Lamp>()
   /** Clock time the sky is showing, in minutes; trails the store's. */
   minutes: number
   elevation = 0
+  /** Share of the sky that is clouded over, 0..1. */
+  overcast = 0
   night = 0
   exposure = NIGHT_EXPOSURE
   /** Room the camera stands in, or -1 for the whole flat from above. */
@@ -68,6 +84,7 @@ export class LightRig {
   private skyTo: number
   private skyClock = 1
   private firstFrame = true
+  private lastOvercast = 0
   private waiting = false
   private composed = ''
 
@@ -81,7 +98,7 @@ export class LightRig {
       if (group.kind === 'natural') this.natural.push(group)
       else {
         const on = isLampOn(state, group.id)
-        this.lamps.set(group.id, { group, heat: on ? 1 : 0, on, brightness: on ? 1 : 0 })
+        this.lamps.set(group.id, { group, heat: on ? 1 : 0, on, brightness: on ? 1 : 0, after: 0 })
       }
     }
   }
@@ -96,6 +113,29 @@ export class LightRig {
       .map((g) => g.id)
   }
 
+  /**
+   * The part of those the room cannot be shown without: the sky, and one lamp
+   * so that a night is not black. The others light up as they arrive.
+   */
+  static first(maps: Lightmaps, state: LightState): string[] {
+    const needed = LightRig.needed(maps, state)
+    const isLamp = (id: string) => maps.groups.get(id)?.kind === 'lamp'
+    const lamp = state.lamps.find(({ id }) => needed.includes(id))?.id
+    return needed.filter((id) => !isLamp(id) || id === lamp)
+  }
+
+  /** Start dark, and let the lamps come on one by one as the room arrives. */
+  stagger(from: number, apart: number) {
+    let at = from
+    for (const { id } of lightStore.get().lamps) {
+      const lamp = this.lamps.get(id)
+      if (!lamp?.on) continue
+      lamp.heat = lamp.brightness = 0
+      lamp.after = at
+      at += apart
+    }
+  }
+
   /** Bring images to the GPU; anything new is faded in by update(). */
   request(ids: string[]) {
     const missing = ids.filter((id) => !this.maps.isLoaded(id))
@@ -108,7 +148,7 @@ export class LightRig {
   }
 
   /** Advance by dt seconds. True while more frames are needed. */
-  update(dt: number, instant: boolean): boolean {
+  update(dt: number, instant: boolean, clock = Infinity): boolean {
     const state = lightStore.get()
     let moving = this.updateSky(state, dt, instant)
 
@@ -118,8 +158,10 @@ export class LightRig {
       lamp.on = on
       // A lamp whose light has not arrived yet waits for it, so the shade and
       // the room come up together.
-      const goal = on && this.maps.isLoaded(id) ? 1 : 0
-      const step = instant ? 1 : dt / (goal ? WARM_UP : COOL_DOWN)
+      const goal = on && clock >= lamp.after && this.maps.isLoaded(id) ? 1 : 0
+      // Nobody touched a switch, so it should not look as if somebody had.
+      const slowly = id in state.touched || state.scrubbing || clock < Infinity ? 1 : 2.6
+      const step = instant ? 1 : dt / ((goal ? WARM_UP : COOL_DOWN) * slowly)
       const heat = goal ? Math.min(1, lamp.heat + step) : Math.max(0, lamp.heat - step)
       if (heat !== lamp.heat) moving = true
       lamp.heat = heat
@@ -157,6 +199,11 @@ export class LightRig {
     return moving
   }
 
+  /** The images behind the sum have changed, though no weight has. */
+  recompose() {
+    this.composed = ''
+  }
+
   /** After a lost context: start again as if the room had just appeared. */
   restart() {
     this.firstFrame = true
@@ -165,7 +212,7 @@ export class LightRig {
 
   private updateSky(state: LightState, dt: number, instant: boolean) {
     const goal = minutesIn(state)
-    const following = state.chosen === null && Math.abs(goal - this.minutes) < 3
+    const following = state.chosen === null && Math.abs(between(this.minutes, goal)) < 3
     let moving = false
 
     if (goal !== this.skyTo) {
@@ -186,24 +233,26 @@ export class LightRig {
     if (this.minutes !== goal) {
       moving = true
       if (state.scrubbing) {
-        const next = this.minutes + (goal - this.minutes) * (1 - Math.exp(-14 * dt))
-        this.minutes = Math.abs(next - goal) < 0.5 ? goal : next
+        const next = wrap(this.minutes + between(this.minutes, goal) * (1 - Math.exp(-14 * dt)))
+        this.minutes = Math.abs(between(next, goal)) < 0.5 ? goal : next
         this.skyFrom = this.minutes
         this.skyClock = 0
       } else if (!this.waiting) {
         this.skyClock = Math.min(1, this.skyClock + dt / SKY_TRAVEL)
         const t = this.skyClock * this.skyClock * (3 - 2 * this.skyClock)
-        this.minutes = this.skyClock >= 1 ? goal : this.skyFrom + (goal - this.skyFrom) * t
+        this.minutes = this.skyClock >= 1 ? goal : wrap(this.skyFrom + between(this.skyFrom, goal) * t)
       }
     }
 
     const elevation = elevationAt(state, this.minutes)
-    if (Math.abs(elevation - this.elevation) > 0.02 || this.firstFrame) {
+    const sky = Math.abs(this.overcast - this.lastOvercast) > 0.001
+    if (Math.abs(elevation - this.elevation) > 0.02 || sky || this.firstFrame) {
+      this.lastOvercast = this.overcast
       if (!this.firstFrame && Math.abs(elevation - this.elevation) > 1e-3) moving = true
       this.elevation = elevation
       const weights = naturalWeights(elevation)
       for (const group of this.natural) {
-        const w = weights[group.id as keyof typeof weights] ?? 0
+        const w = (weights[group.id as keyof typeof weights] ?? 0) * (group.id === 'night' ? 1 : 1 - CLOUD_SHADE * this.overcast)
         if (w > 0.001 && !this.maps.isLoaded(group.id)) void this.request([group.id])
         group.weight.setRGB(w, w, w)
       }
@@ -225,8 +274,8 @@ export class LightRig {
   }
 
   private measure() {
-    let mean = 0
-    this.ambient.setRGB(0, 0, 0)
+    let mean = this.maps.makeshift
+    this.ambient.setScalar(mean)
     for (const g of this.maps.groups.values()) {
       if (!g.mean || !g.ready) continue
       const share = g.mean * g.ready
@@ -250,14 +299,14 @@ export class LightRig {
    * that somebody had to switch on.
    */
   private seen() {
-    this.levels.fill(0)
-    this.usual = 0
+    this.levels.fill(this.maps.makeshift)
+    this.usual = this.maps.makeshift
     const { lamps } = lightStore.get()
     for (const { id, rooms, weight, ready } of this.maps.groups.values()) {
       if (!ready) continue
       const w = ready * (weight.r * 0.2126 + weight.g * 0.7152 + weight.b * 0.0722)
       rooms.forEach((level, i) => {
-        this.levels[i] = (this.levels[i] ?? 0) + w * level
+        this.levels[i] = (this.levels[i] ?? this.maps.makeshift) + w * level
       })
       const lamp = this.lamps.has(id) && lamps.find((l) => l.id === id)
       const expected = lamp === false ? 1 : lamp?.evening ? this.night : 0

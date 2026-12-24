@@ -14,11 +14,18 @@ export function hasWebGL() {
   }
 }
 
-type Props = { drawable: boolean; onFail: () => void; children: ReactNode }
+type Props = {
+  drawable: boolean
+  /** Which room this is. After a failure the next one gets a fresh start. */
+  room: string
+  onFail: (failed: boolean) => void
+  children: ReactNode
+}
 
 /**
- * Keeps the page alive when the room cannot be drawn: no WebGL, or a graphics
- * driver that gives up. Everything the site says is in the page below.
+ * Keeps the page alive when the room cannot be drawn: no WebGL, a graphics
+ * driver that gives up, or a mistake of ours. The floor plan under it stays on
+ * the stage then, and everything the site says is in the page below.
  */
 export class StageFallback extends Component<Props, { failed: boolean }> {
   state = { failed: false }
@@ -28,15 +35,17 @@ export class StageFallback extends Component<Props, { failed: boolean }> {
   }
 
   componentDidCatch() {
-    this.props.onFail()
+    this.props.onFail(true)
+  }
+
+  componentDidUpdate(previous: Props) {
+    if (this.state.failed && previous.room !== this.props.room) {
+      this.setState({ failed: false })
+      this.props.onFail(false)
+    }
   }
 
   render() {
-    if (this.props.drawable && !this.state.failed) return this.props.children
-    return (
-      <p className="absolute inset-0 flex items-center justify-center px-8 text-center text-[0.9375rem] text-[var(--ink-soft)]">
-        The room needs WebGL, which this browser has switched off. Everything else is below.
-      </p>
-    )
+    return this.props.drawable && !this.state.failed ? this.props.children : null
   }
 }

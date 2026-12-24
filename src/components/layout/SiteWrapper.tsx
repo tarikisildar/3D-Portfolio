@@ -9,12 +9,14 @@ import { SectionRail } from '@/components/layout/SectionRail'
 import { ModelProvider } from '@/components/three/ModelContext'
 import { ProcrastinateProvider } from '@/components/three/ProcrastinateContext'
 import { ChapterProvider } from '@/components/three/ChapterContext'
+import { StageSheet } from '@/components/three/arrival/StageSheet'
 
-// Dynamically import the 3D scene component with no SSR
-const Scene3D = dynamic(() => import('../three/Scene3D'), {
-  ssr: false,
-  loading: () => <div className="h-full w-full bg-[var(--plaster)]" />,
-})
+// The 3D scene exists only in the browser. Until it is there, the stage shows
+// the floor plan (StageSheet), so there is nothing to render for "loading".
+const loadScene = () => import('../three/Scene3D')
+const Scene3D = dynamic(loadScene, { ssr: false })
+// Asked for as soon as this file runs, not once the page has hydrated.
+if (typeof window !== 'undefined') void loadScene().catch(() => {})
 
 interface SiteWrapperProps {
   children: ReactNode
@@ -63,7 +65,9 @@ export default function SiteWrapper({ children, year }: SiteWrapperProps) {
             className="screen-only fixed inset-x-0 top-0 z-0 overflow-hidden bg-[var(--plaster)]"
             style={{ height: 'var(--stage-h)' }}
           >
-            <Scene3D />
+            <StageSheet>
+              <Scene3D />
+            </StageSheet>
           </div>
 
           {/* Reserves the stage, so the content begins exactly where the room

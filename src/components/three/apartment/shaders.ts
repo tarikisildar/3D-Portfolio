@@ -64,6 +64,21 @@ export const TONE = /* glsl */ `
 `
 
 /**
+ * On arrival the model is bare card in the colour of the sheet, and light
+ * spreads over it: by day from the windows at both ends of the flat inwards.
+ */
+export const WASH = /* glsl */ `
+  uniform float uWash;
+  uniform float uWashSpread;
+  uniform vec3 uPaper;
+
+  float washed(vec3 p) {
+    float inwards = clamp(min(p.x - uOuter.x, uOuter.z - p.x) * 2.0 / (uOuter.z - uOuter.x), 0.0, 1.0) * uWashSpread;
+    return smoothstep(inwards * 0.6, inwards * 0.6 + 0.4 + 0.6 * (1.0 - uWashSpread), uWash);
+  }
+`
+
+/**
  * Reflections from a cube map of the room itself.
  *
  * The rays are intersected with the living room's walls before the lookup, so

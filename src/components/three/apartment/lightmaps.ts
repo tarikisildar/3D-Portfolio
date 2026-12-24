@@ -1,4 +1,7 @@
 import * as THREE from 'three'
+import { lightFile, roomFile, type RoomFile } from '@/data/chapters/files'
+import { readsAvif } from '../arrival/avif'
+import { downloads } from '../arrival/downloads'
 
 /**
  * The baked light, one image per light source, and the pass that adds them up.
@@ -17,7 +20,13 @@ type GroupMeta = {
   /** Where the lamp is, in the room's own coordinates. */
   at?: [number, number, number]
 }
-type LightFile = { size: number; half: number; groups: Record<string, GroupMeta> }
+type LightFile = {
+  size: number
+  half: number
+  /** The images hold (light / range) to the power of 1 / curve. */
+  curve?: 2 | 3
+  groups: Record<string, GroupMeta>
+}
 
 export type LightGroup = GroupMeta & {
   id: string
@@ -32,7 +41,7 @@ export type LightGroup = GroupMeta & {
 }
 
 type Source = {
-  url: string
+  file: RoomFile
   /** Kept compressed, so an image can leave the GPU and return without a download. */
   blob: Promise<Blob> | null
   texture: THREE.Texture | null
@@ -40,6 +49,8 @@ type Source = {
   lastUsed: number
 }
 
+/** Brightness of an ordinary room; see MEAN_REFERENCE in lightRig.ts. */
+const MAKESHIFT = 0.05
 /** Images per pass. WebGL2 guarantees 16 units; 8 keeps weak drivers happy. */
 const BATCH = 8
 /** Brightest light the 8-bit fallback can hold. */
@@ -48,8 +59,10 @@ export const PACKED_RANGE = 4
 /** Phones get a quarter of the pixels; their screens could not show the rest. */
 export function prefersSmallMaps() {
   if (!window.matchMedia('(pointer: coarse)').matches) return false
-  const memory = (navigator as { deviceMemory?: number }).deviceMemory
-  return Math.min(window.screen.width, window.screen.height) < 600 || (memory !== undefined && memory <= 4)
+  // Safari does not say how much there is, and an iPad is the one to run out
+  // first, so not knowing counts as little.
+  const memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 0
+  return Math.min(window.screen.width, window.screen.height) < 600 || memory <= 4
 }
 
 const vertexShader = /* glsl */ `
@@ -59,22 +72,23 @@ const vertexShader = /* glsl */ `
     gl_Position = vec4(position.xy, 0.0, 1.0);
   }
 `
-// The images hold sqrt(light / range), hence texel * texel. The range is
-// folded into the weight on the CPU.
+// The images hold a square or cube root of light / range, which spends their 256
+// steps the way the eye does. The range is folded into the weight on the CPU.
 const fragmentShader = /* glsl */ `
   precision highp float;
   varying vec2 vUv;
   uniform sampler2D maps[${BATCH}];
   uniform vec3 weights[${BATCH}];
+  uniform float cubed;
   uniform float packed;
   void main() {
     vec3 sum = vec3(0.0);
     vec3 texel;
     ${Array.from(
       { length: BATCH },
-      (_, i) => `texel = texture2D(maps[${i}], vUv).rgb; sum += texel * texel * weights[${i}];`
+      (_, i) => `texel = texture2D(maps[${i}], vUv).rgb; sum += texel * texel * mix(vec3(1.0), texel, cubed) * weights[${i}];`
     ).join('\n    ')}
-    gl_FragColor = vec4(packed > 0.0 ? sqrt(sum / packed) : sum, 1.0);
+    gl_FragColor = vec4(packed > 0.0 ? pow(sum / packed, vec3(1.0 / 3.0)) : sum, 1.0);
   }
 `
 
@@ -90,7 +104,11 @@ export class Lightmaps {
    * u, v, area. Set before the first load(); measure() reads them.
    */
   probes: Float32Array[] = []
-  private readonly size: number
+  private size: number
+  private readonly whole: number
+  private readonly curve: 2 | 3
+  /** Whether there are whole images this browser can read. */
+  private readonly sharper: boolean
   private readonly black: THREE.DataTexture
   private readonly pass: THREE.ShaderMaterial
   private readonly scene = new THREE.Scene()
@@ -99,13 +117,21 @@ export class Lightmaps {
 
   private constructor(
     file: LightFile,
-    base: string,
-    readonly small: boolean
+    private readonly base: string,
+    /** For a phone: fewer pixels, and less kept at hand. */
+    readonly small: boolean,
+    /** Half-size images for now, because the connection is slow. */
+    private half: boolean,
+    private readonly avif: boolean
   ) {
+    this.curve = file.curve ?? 2
+    const [group] = Object.keys(file.groups)
+    this.sharper = lightFile(base, group, false, avif).url !== lightFile(base, group, true, avif).url
+    this.half ||= !this.sharper
     for (const [id, meta] of Object.entries(file.groups)) {
       this.groups.set(id, { ...meta, id, mean: 0, rooms: [], weight: new THREE.Color(0, 0, 0), ready: 0 })
       this.sources.set(id, {
-        url: `${base}${id}${small ? '-half' : ''}.webp`,
+        file: this.fileOf(id),
         blob: null,
         texture: null,
         uploading: null,
@@ -113,7 +139,8 @@ export class Lightmaps {
       })
     }
 
-    this.size = small ? file.half : file.size
+    this.whole = file.size
+    this.size = this.half ? file.half : file.size
     this.black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1)
     this.black.needsUpdate = true
     this.pass = new THREE.ShaderMaterial({
@@ -122,6 +149,7 @@ export class Lightmaps {
       uniforms: {
         maps: { value: Array.from({ length: BATCH }, () => this.black) },
         weights: { value: Array.from({ length: BATCH }, () => new THREE.Color(0, 0, 0)) },
+        cubed: { value: this.curve === 3 ? 1 : 0 },
         packed: { value: 0 },
       },
       depthTest: false,
@@ -143,24 +171,30 @@ export class Lightmaps {
     this.scene.add(mesh)
   }
 
-  static async open(base: string, signal?: AbortSignal) {
-    const response = await fetch(`${base}light.json`, { signal })
-    if (!response.ok) throw new Error(`light.json: ${response.status}`)
-    return new Lightmaps((await response.json()) as LightFile, base, prefersSmallMaps())
+  static async open(base: string) {
+    const { url, size } = roomFile(`${base}light.json`)
+    const file = JSON.parse(await (await downloads().get(url, size, true)).text()) as LightFile
+    const small = prefersSmallMaps()
+    const avif = await (window.__early?.avif ?? readsAvif())
+    return new Lightmaps(file, base, small, small || (window.__early?.half ?? false), avif)
   }
 
-  /** Download without decoding: what a room needs before it is first shown. */
-  async fetch(ids: Iterable<string>) {
-    await Promise.all([...ids].map((id) => this.blobOf(id)))
+  private fileOf(id: string) {
+    return lightFile(this.base, id, this.half, this.avif)
   }
 
-  private blobOf(id: string): Promise<Blob> {
+  /**
+   * Download without decoding. `first` for what a room needs before it can be
+   * shown; it counts towards the progress the page reports.
+   */
+  async fetch(ids: Iterable<string>, first = false) {
+    await Promise.all([...ids].map((id) => this.blobOf(id, first)))
+  }
+
+  private blobOf(id: string, first = false): Promise<Blob> {
     const source = this.sources.get(id)
     if (!source) return Promise.reject(new Error(`No light group "${id}"`))
-    source.blob ??= fetch(source.url).then((r) => {
-      if (!r.ok) throw new Error(`${source.url}: ${r.status}`)
-      return r.blob()
-    })
+    source.blob ??= downloads().get(source.file.url, source.file.size, first)
     // A failed download must not be remembered, or the lamp stays dead.
     source.blob.catch(() => {
       source.blob = null
@@ -189,8 +223,17 @@ export class Lightmaps {
       bitmap.close()
       return
     }
-    if (!group.mean) Object.assign(group, measure(bitmap, group.range, this.probes))
+    if (!group.mean) Object.assign(group, measure(bitmap, group.range, this.curve, this.probes))
 
+    source.texture = this.toTexture(bitmap)
+    source.lastUsed = performance.now()
+  }
+
+  private toTexture(bitmap: ImageBitmap) {
+    if (this.disposed || !this.renderer) {
+      bitmap.close()
+      return null
+    }
     const texture = new THREE.Texture(bitmap as unknown as HTMLImageElement)
     // Raw data, first row at v = 0 (the glTF convention), one texel per texel.
     texture.colorSpace = THREE.NoColorSpace
@@ -203,8 +246,53 @@ export class Lightmaps {
     this.renderer.initTexture(texture)
     // The blob can make another; holding the pixels as well would double it.
     bitmap.close()
-    source.texture = texture
-    source.lastUsed = performance.now()
+    return texture
+  }
+
+  /**
+   * Level of the even light that stands in while none of the images could be
+   * had yet. Gone as soon as the first one is.
+   */
+  get makeshift() {
+    let ready = 0
+    for (const group of this.groups.values()) ready = Math.max(ready, group.ready)
+    return MAKESHIFT * (1 - ready)
+  }
+
+  /** Whether sharper images are worth fetching now that the room is up. */
+  get coarse() {
+    return this.half && this.sharper && !this.small
+  }
+
+  /**
+   * Swap the half-size images for whole ones, all at once and with nothing to
+   * see but finer shadows: everything in use is on the GPU before the change.
+   */
+  async sharpen() {
+    if (!this.coarse) return
+    this.half = false
+    const used = [...this.sources].filter(([, source]) => source.texture)
+    const files = used.map(([id]) => this.fileOf(id))
+    const images = await Promise.all(
+      files.map(async ({ url, size }) => decode(await downloads().get(url, size)))
+    ).catch(() => null)
+    if (this.disposed || !images) {
+      images?.forEach((image) => image.close())
+      this.half = true
+      return
+    }
+    const sharp = images.map((image) => this.toTexture(image))
+    for (const [id, source] of this.sources) {
+      source.file = this.fileOf(id)
+      source.blob = null
+    }
+    used.forEach(([, source], i) => {
+      source.texture?.dispose()
+      source.texture = sharp[i]
+    })
+    this.size = this.whole
+    this.rt?.setSize(this.size, this.size)
+    this.compose()
   }
 
   /**
@@ -212,7 +300,7 @@ export class Lightmaps {
    *
    * The sum is stored in half floats: light has no upper limit, and 8 linear
    * bits would band badly in a dark room. The few GPUs that cannot draw to
-   * half floats get the same square-root packing the files use, in one pass,
+   * half floats get cube roots in 8 bits, much like the files, in one pass,
    * since packed values cannot be added by blending.
    */
   attach(renderer: THREE.WebGLRenderer) {
@@ -266,7 +354,8 @@ export class Lightmaps {
 
     renderer.autoClear = false
     renderer.setRenderTarget(this.target)
-    renderer.setClearColor(0x000000, 1)
+    // Evenly lit is better than black while there is nothing else.
+    renderer.setClearColor(new THREE.Color().setScalar(this.makeshift), 1)
     renderer.clear(true, false, false)
 
     const { maps, weights } = this.pass.uniforms
@@ -347,7 +436,7 @@ async function decode(blob: Blob): Promise<ImageBitmap> {
  * the square roots and squares the result, which stops a few blown-out texels
  * beside a bulb from speaking for the room, much as the eye does.
  */
-function measure(bitmap: ImageBitmap, range: number, probes: Float32Array[]) {
+function measure(bitmap: ImageBitmap, range: number, curve: number, probes: Float32Array[]) {
   const size = 256
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = size
@@ -356,7 +445,8 @@ function measure(bitmap: ImageBitmap, range: number, probes: Float32Array[]) {
   ctx.imageSmoothingQuality = 'medium'
   ctx.drawImage(bitmap, 0, 0, size, size)
   const { data } = ctx.getImageData(0, 0, size, size)
-  const root = (i: number) => (data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722) / 255
+  const roots = Float32Array.from({ length: 256 }, (_, value) => (value / 255) ** (curve / 2))
+  const root = (i: number) => roots[data[i]] * 0.2126 + roots[data[i + 1]] * 0.7152 + roots[data[i + 2]] * 0.0722
   const light = (average: number) => Math.max(average * average * range, 1e-6)
 
   let sum = 0

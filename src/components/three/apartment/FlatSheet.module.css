@@ -65,9 +65,11 @@
 .strip > span + span {
   border-left: 1px solid var(--rule);
 }
-.strip .glyph {
-  display: grid;
-  place-items: center;
+.strip .stripName {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-variation-settings: "wdth" 104, "wght" 640;
 }
 .stripLamps {
   color: var(--ink-soft);
@@ -186,6 +188,27 @@
   color: var(--plaster);
 }
 
+/* A ruler with a button at its start that runs along it. */
+.day {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sheet .play,
+.drawer .play {
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.sheet .play {
+  width: 24px;
+  height: 24px;
+  margin-left: -6px;
+}
+.play:hover {
+  color: var(--live-ink);
+}
+
 /* ------------------------------------------------------------------- plan */
 
 .planBox {
@@ -193,6 +216,7 @@
 }
 .plan {
   position: relative;
+  margin: 0 auto;
 }
 .plan > svg {
   display: block;
@@ -351,8 +375,45 @@
   background: #f0a93a;
 }
 
-.viewpoints {
-  display: none;
+/* ------------------------------------------------------------------- foot */
+
+.foot {
+  display: flex;
+  align-items: stretch;
+  border-top: 1px solid var(--rule);
+}
+.foot dl {
+  flex: none;
+  margin: 0;
+  padding: 5px 10px 6px 12px;
+  border-right: 1px solid var(--rule-soft);
+}
+.foot dt {
+  font-size: 0.5625rem;
+  line-height: 1.2;
+  color: var(--ink-soft);
+}
+.foot dt a {
+  color: inherit;
+}
+.foot dd {
+  margin: 2px 0 0;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  font-variation-settings: "wdth" 104, "wght" 560;
+}
+.sheet .copy {
+  flex: 1;
+  min-height: 34px;
+  padding: 0 10px 0 12px;
+  text-align: left;
+  font-size: 0.75rem;
+  line-height: 1.15;
+  font-variation-settings: "wdth" 98, "wght" 520;
+}
+.copy:hover {
+  background: var(--plaster-lift);
 }
 
 /* A label beside whatever the pointer is on in the room. */
@@ -371,25 +432,217 @@
   font-variation-settings: "wdth" 102, "wght" 520;
 }
 
-/* Between a phone and a desk the title block and the sheet share a side. */
+/* What can be used from here: corners like the sheet's own crop marks. */
+.mark {
+  pointer-events: none;
+  position: absolute;
+  z-index: 4;
+  color: var(--live);
+  --corner: 9px;
+  background:
+    linear-gradient(currentColor 0 0) 0 0 / var(--corner) 1.5px,
+    linear-gradient(currentColor 0 0) 0 0 / 1.5px var(--corner),
+    linear-gradient(currentColor 0 0) 100% 0 / var(--corner) 1.5px,
+    linear-gradient(currentColor 0 0) 100% 0 / 1.5px var(--corner),
+    linear-gradient(currentColor 0 0) 0 100% / var(--corner) 1.5px,
+    linear-gradient(currentColor 0 0) 0 100% / 1.5px var(--corner),
+    linear-gradient(currentColor 0 0) 100% 100% / var(--corner) 1.5px,
+    linear-gradient(currentColor 0 0) 100% 100% / 1.5px var(--corner);
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.45));
+  animation: mark 2400ms ease-out both;
+}
+@keyframes mark {
+  from {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+  14%,
+  70% {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* ------------------------------------------------- two columns, low stages */
+
+.sheet[data-layout='wide'] {
+  width: auto;
+  max-height: none;
+  display: grid;
+  grid-template-columns: 208px 264px;
+  grid-template-rows: auto 1fr auto;
+}
+[data-layout='wide'] .planBox {
+  grid-area: 1 / 1 / span 2;
+  border-right: 1px solid var(--rule);
+}
+[data-layout='wide'] .clock {
+  grid-area: 1 / 2;
+}
+[data-layout='wide'] .switches {
+  grid-area: 2 / 2;
+  align-content: start;
+}
+[data-layout='wide'] .foot {
+  grid-area: 3 / 1 / auto / span 2;
+}
+[data-layout='wide'] .foot dl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+[data-layout='wide'] .foot dd {
+  margin: 0;
+}
+
+/* ------------------------------------------- along the foot of the stage */
+
+.drawer,
+.places {
+  pointer-events: auto;
+  position: absolute;
+  z-index: 11;
+  left: 8px;
+  right: 8px;
+  bottom: 16px;
+  color: var(--ink);
+  background: var(--veil-strong);
+  border: 1px solid var(--sheet-line, var(--ink));
+  animation: raise 260ms ease-out;
+}
+@keyframes raise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.drawer button,
+.places button {
+  font: inherit;
+  font-size: 0.8125rem;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0 13px;
+  height: 44px;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.drawer button:focus-visible,
+.drawer input:focus-visible,
+.places button:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: -2px;
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--rule);
+}
+.tabs > div {
+  display: flex;
+}
+.tabs > div button {
+  color: var(--ink-soft);
+  font-variation-settings: "wdth" 104, "wght" 540;
+}
+.tabs > div button[aria-pressed="true"] {
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--live);
+}
+.tabs p {
+  flex: 1;
+  margin: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.tabs p span {
+  color: var(--ink-soft);
+}
+.drawer .close {
+  flex: none;
+  width: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+.drawer .switches,
+.names {
+  display: flex;
+  border: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.drawer .switches li,
+.drawer .switches li:nth-child(odd) {
+  flex: none;
+  border: 0;
+  border-right: 1px solid var(--rule-soft);
+}
+.drawer .switch {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.timeRow {
+  display: flex;
+  align-items: center;
+}
+.timeRow .day {
+  flex: 1;
+}
+.drawer .day .play {
+  width: 44px;
+  padding: 0;
+}
+.drawer .slider {
+  height: 44px;
+}
+.timeRow > button {
+  margin-left: 12px;
+  border-left: 1px solid var(--rule);
+}
+.timeRow > button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--plaster);
+}
+
+.places {
+  display: flex;
+}
+.places .out {
+  flex: none;
+  border-right: 1px solid var(--rule);
+  font-variation-settings: "wdth" 104, "wght" 600;
+}
+.names {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.names button {
+  flex: none;
+  border-right: 1px solid var(--rule-soft);
+}
+.names button[aria-pressed="true"] {
+  color: var(--live-ink);
+  box-shadow: inset 0 2px 0 var(--live);
+}
+
+/* Between a phone and a desk the title block and the strip share a side. */
 @media (max-width: 1023px) {
-  .sheet {
-    /* Over the stage buttons it unfolds on top of. */
-    z-index: 11;
-    top: auto;
-    left: 8px;
-    right: 8px;
-    bottom: 8px;
-    width: auto;
-    max-height: calc(100% - var(--bar-h) - 16px);
-    animation-name: raise;
-  }
-  @keyframes raise {
-    from {
-      opacity: 0;
-      transform: translateY(12px);
-    }
-  }
   /* Between the title block and the north point. */
   .strip {
     left: auto;
@@ -406,88 +659,18 @@
   .stripLamps {
     display: none;
   }
-
-  .clock {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    column-gap: 14px;
-    align-items: center;
-    padding: 6px 12px 8px;
-  }
-  .now {
-    grid-column: 1 / -1;
-  }
-  .live {
+}
+@media (max-width: 639px) {
+  .stripName span {
     display: none;
-  }
-  .sheet .close {
-    width: 44px;
-    height: 44px;
-    margin: -8px -12px -8px 0;
-  }
-  .clock .slider {
-    height: 44px;
-  }
-  .presets button {
-    height: 44px;
-    padding: 0 9px;
-  }
-
-  .body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 124px;
-    align-items: center;
-  }
-  .planBox {
-    padding: 8px 6px 8px 12px;
-    max-width: 340px;
-    width: 100%;
-    justify-self: center;
-  }
-  .hint,
-  .plan .stop {
-    display: none;
-  }
-  .switches {
-    grid-template-columns: 1fr;
-    align-self: stretch;
-    border-top: 0;
-    border-left: 1px solid var(--rule);
-    max-height: 178px;
-    overflow-y: auto;
-  }
-  .switches li:nth-child(odd) {
-    border-right: 0;
-  }
-  .switches li:nth-last-child(2):nth-child(odd) {
-    border-bottom: 1px solid var(--rule-soft);
-  }
-  .sheet .switch {
-    height: 44px;
-  }
-
-  .viewpoints {
-    display: flex;
-    overflow-x: auto;
-    scrollbar-width: none;
-    border-top: 1px solid var(--rule);
-  }
-  .viewpoints button {
-    flex: none;
-    height: 44px;
-    padding: 0 13px;
-    font-size: 0.8125rem;
-    white-space: nowrap;
-    border-right: 1px solid var(--rule-soft);
-  }
-  .viewpoints button[aria-pressed="true"] {
-    color: var(--live-ink);
-    box-shadow: inset 0 2px 0 var(--live);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sheet {
+  .sheet,
+  .drawer,
+  .places,
+  .mark {
     animation: none;
   }
   .sheet *,

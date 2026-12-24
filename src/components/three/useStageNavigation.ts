@@ -2,6 +2,7 @@
 
 import { useCallback } from 'react'
 import { useRouter } from 'next/navigation'
+import { reducedMotion } from './motion'
 
 /**
  * Navigate in a way that shows the room doing it.
@@ -31,9 +32,12 @@ const DOWN = 460
 
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()))
 
-/** Resolves on the first sign that the visitor wants to get on with it. */
+/**
+ * Resolves on the first sign that the visitor wants to get on with it, or wants
+ * nothing more of it: `gone` is set by Back, after which it is not ours to scroll.
+ */
 function impatience() {
-  const state = { now: false, stop: () => {}, felt: Promise.resolve() }
+  const state = { now: false, gone: false, stop: () => {}, felt: Promise.resolve() }
   const options = { passive: true, capture: true } as const
   state.felt = new Promise<void>((resolve) => {
     const skip = () => {
@@ -53,23 +57,25 @@ type Impatience = ReturnType<typeof impatience>
 
 /** Scroll there with an easing of our own: the browser's takes as long as it likes. */
 async function glideTo(top: number | (() => number), duration: number, visitor: Impatience) {
+  if (visitor.gone) return
   const goal = () => (typeof top === 'number' ? top : top())
   const from = window.scrollY
   const start = performance.now()
   for (let t = 0; t < 1 && !visitor.now; ) {
     await frame()
+    if (visitor.gone) return
     t = Math.min(1, (performance.now() - start) / duration)
     const eased = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2
     // Asked again each frame: pictures loading above it may move the target.
     window.scrollTo({ top: from + (goal() - from) * eased, behavior: 'instant' })
   }
-  if (visitor.now) window.scrollTo({ top: goal(), behavior: 'instant' })
+  if (visitor.now && !visitor.gone) window.scrollTo({ top: goal(), behavior: 'instant' })
 }
 
-async function findFocus(focus: Focus, within = 2500) {
+async function findFocus(focus: Focus, visitor: Impatience, within = 2500) {
   const get = typeof focus === 'string' ? () => document.getElementById(focus) : focus
   const start = performance.now()
-  while (performance.now() - start < within) {
+  while (!visitor.gone && performance.now() - start < within) {
     const el = get()
     if (el) return el
     await frame()
@@ -85,61 +91,77 @@ export function topFor(el: Element) {
 }
 
 /**
- * Pages left by a sequence, and how far down they were. The browser notes the
- * scroll position when the address changes, by which time we are at the top.
+ * How far down a page was when a sequence left it, kept in that page's own
+ * history entry: the same address can be in there more than once. The browser
+ * notes the scroll position when the address changes, by which time we are at
+ * the top. Everything else in the state is Next's and stays as it is.
  */
-const left: { href: string; top: number }[] = []
+const KEY = 'stageTop'
+const remember = (top: number | undefined) =>
+  window.history.replaceState({ ...window.history.state, [KEY]: top }, '')
 
-if (typeof window !== 'undefined') {
-  window.addEventListener('popstate', () => {
-    const index = left.findLastIndex((page) => page.href === window.location.href)
-    if (index < 0) return
-    const { top } = left[index]
-    left.length = index
-    void (async () => {
-      const visitor = impatience()
-      const start = performance.now()
-      // The page has to be back, and tall enough, before it can be scrolled;
-      // the browser's own attempt may come in between, so insist for a moment.
-      let held = 0
-      while (held < 6 && !visitor.now && performance.now() - start < 2500) {
-        await frame()
-        if (document.documentElement.scrollHeight - window.innerHeight < top) continue
-        held = Math.abs(window.scrollY - top) < 2 ? held + 1 : 0
-        window.scrollTo({ top, behavior: 'instant' })
-      }
-      visitor.stop()
-    })()
-  })
+/** The sequence under way, if any. */
+let current: Impatience | null = null
+
+async function restore(top: number) {
+  const visitor = (current = impatience())
+  const start = performance.now()
+  // The page has to be back, and tall enough, before it can be scrolled; the
+  // browser's own attempt may come in between, so insist for a moment.
+  let held = 0
+  while (held < 6 && !visitor.now && performance.now() - start < 2500) {
+    await frame()
+    if (visitor.gone) break
+    if (document.documentElement.scrollHeight - window.innerHeight < top) continue
+    held = Math.abs(window.scrollY - top) < 2 ? held + 1 : 0
+    window.scrollTo({ top, behavior: 'instant' })
+  }
+  visitor.stop()
+  if (current === visitor) current = null
 }
 
-let inFlight = false
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', (event) => {
+    if (current) {
+      current.gone = true
+      current.stop()
+      current = null
+    }
+    const top = event.state?.[KEY]
+    if (typeof top !== 'number') return
+    // Used up: from here on the browser keeps the position of this page itself.
+    remember(undefined)
+    void restore(top)
+  })
+}
 
 export function useStageNavigation() {
   const router = useRouter()
 
   return useCallback(
     async (href: string, focus?: Focus) => {
-      if (inFlight) return
-      inFlight = true
-      left.push({ href: window.location.href, top: window.scrollY })
-
-      const visitor = impatience()
-      visitor.now = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      if (current) return
+      const top = window.scrollY
+      const visitor = (current = impatience())
+      visitor.now = reducedMotion()
       try {
         if (!visitor.now) await glideTo(0, UP, visitor)
+        // Back was pressed before we got going, so there is nowhere to go.
+        if (visitor.gone) return
+        remember(top)
         router.push(href, { scroll: false })
         const looked = new Promise<void>((r) => setTimeout(r, LOOK))
-        const el = focus ? await findFocus(focus) : null
+        const el = focus ? await findFocus(focus, visitor) : null
+        if (visitor.gone) return
         if (!el) {
           window.scrollTo({ top: 0, behavior: 'instant' })
           return
         }
         if (!visitor.now) await Promise.race([looked, visitor.felt])
-        await glideTo(() => topFor(el), DOWN, visitor)
+        if (el.isConnected) await glideTo(() => (el.isConnected ? topFor(el) : window.scrollY), DOWN, visitor)
       } finally {
         visitor.stop()
-        inFlight = false
+        if (current === visitor) current = null
       }
     },
     [router]

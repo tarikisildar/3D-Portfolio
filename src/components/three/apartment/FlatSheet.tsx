@@ -3,6 +3,10 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import type { Chapter, FloorPlan, Rect } from '@/data/chapters'
 import { useChapter } from '../ChapterContext'
+import { useArrival } from '../arrival/arrival'
+import { reducedMotion } from '../motion'
+import { rigState } from '../rigState'
+import { onStageHeight } from '../stageStatus'
 import { switchLamp } from './ApartmentRoom'
 import { phaseName, type TimePreset } from './daylight'
 import { music } from './flatObjects'
@@ -17,7 +21,9 @@ import {
 } from './lightStore'
 import { berlinClock, formatMinutes, sunTimes } from './sun'
 import { tour, useTour } from './tour'
+import { linkToView } from './viewLink'
 import { visit } from './visit'
+import { useWeather, type WeatherKind } from './weather'
 import styles from './FlatSheet.module.css'
 
 /**
@@ -28,26 +34,52 @@ import styles from './FlatSheet.module.css'
  * leads to. The red cone on the plan is the camera, live.
  */
 
-const WIDE = '(min-width: 1024px)'
-const useWide = () =>
-  useSyncExternalStore(
+/**
+ * How it is laid out, by how much stage there is: a column with everything
+ * under each other, two columns where the stage is low, and on phones and in
+ * very low windows a drawer along the foot that leaves the room in view.
+ */
+type Layout = 'column' | 'wide' | 'dock'
+const COLUMN_HEIGHT = 580
+const WIDE_HEIGHT = 306
+const DESK_WIDTH = 1024
+/** Pixels a plan may take, so that a square room leaves space for its switches. */
+const PLAN_HEIGHT = 168
+
+const layoutNow = (): Layout => {
+  if (window.innerWidth < DESK_WIDTH || rigState.stage < WIDE_HEIGHT) return 'dock'
+  return rigState.stage < COLUMN_HEIGHT ? 'wide' : 'column'
+}
+const useLayout = () =>
+  useSyncExternalStore<Layout>(
     (listener) => {
-      const query = window.matchMedia(WIDE)
-      query.addEventListener('change', listener)
-      return () => query.removeEventListener('change', listener)
+      const stop = onStageHeight(listener)
+      window.addEventListener('resize', listener)
+      return () => {
+        stop()
+        window.removeEventListener('resize', listener)
+      }
     },
-    () => window.matchMedia(WIDE).matches,
-    () => false
+    layoutNow,
+    () => 'column'
   )
 
 export function FlatSheet() {
   const { chapter, pending } = useChapter()
   const { lamps } = useLightStore()
-  const wide = useWide()
-  const [wanted, setWanted] = useState(() => visit.get('sheet') === 'open')
+  const { stop } = useTour()
+  const layout = useLayout()
+  // Opened on one kind of stage it stays folded on the others, where it may
+  // take up more than it is worth.
+  const [opened, setOpened] = useState<Partial<Record<Layout, boolean>>>(() => ({
+    column: visit.get('sheet-column') === 'open',
+    wide: visit.get('sheet-wide') === 'open',
+  }))
   const plan = chapter.baked?.plan
-  const ready = Boolean(plan && !pending && lamps.length)
-  const open = ready && wanted
+  const { phase } = useArrival()
+  const ready = Boolean(chapter.baked && !pending && lamps.length && phase === 'done')
+  const open = ready && Boolean(opened[layout])
+  const docked = layout === 'dock'
 
   const panel = useRef<HTMLElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
@@ -61,9 +93,9 @@ export function FlatSheet() {
     }
     const measure = () =>
       tour.setSheet(
-        wide
-          ? { left: element.offsetLeft + element.offsetWidth + 16, bottom: 0 }
-          : { left: 0, bottom: element.offsetHeight + 16 }
+        docked
+          ? { left: 0, bottom: element.offsetHeight + 8 }
+          : { left: element.offsetLeft + element.offsetWidth + 16, bottom: 0 }
       )
     const observer = new ResizeObserver(measure)
     observer.observe(element)
@@ -71,45 +103,61 @@ export function FlatSheet() {
       observer.disconnect()
       tour.setSheet({ left: 0, bottom: 0 })
     }
-  }, [open, wide])
+  }, [open, docked])
 
-  if (!ready || !plan) return null
+  // Along the foot there is room for the view or for the drawer, not both.
+  useEffect(() => {
+    if (stop) setOpened((was) => (was.dock ? { ...was, dock: false } : was))
+  }, [stop])
+
+  if (!ready) return null
 
   const fold = (away: boolean) => {
-    setWanted(!away)
-    visit.set('sheet', away ? 'folded' : 'open')
+    setOpened((was) => ({ ...was, [layout]: !away }))
+    if (!docked) visit.set(`sheet-${layout}`, away ? 'folded' : 'open')
     // Keep the keyboard where the control was.
     requestAnimationFrame(() =>
       (away ? opener.current : panel.current?.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true })
     )
   }
 
-  if (!open) return <Strip ref={opener} onOpen={() => fold(false)} />
+  if (!open) {
+    return (
+      <>
+        <Strip ref={opener} onOpen={() => fold(false)} />
+        {docked && stop && <Places />}
+      </>
+    )
+  }
+
+  const label = `${chapter.city} flat: light and viewpoints`
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    // The first Escape steps back from a viewpoint, the next folds the sheet.
+    if (e.key === 'Escape' && !tour.get().stop) fold(true)
+  }
+
+  if (docked) {
+    return (
+      <section ref={panel} className={styles.drawer} aria-label={label} onKeyDown={onKeyDown}>
+        <Drawer chapter={chapter} onClose={() => fold(true)} />
+      </section>
+    )
+  }
 
   return (
-    <section
-      ref={panel}
-      className={styles.sheet}
-      aria-label={`${chapter.city} flat: light and viewpoints`}
-      onKeyDown={(e) => {
-        // The first Escape steps back from a viewpoint, the next folds the sheet.
-        if (e.key === 'Escape' && !tour.get().stop) fold(true)
-      }}
-    >
+    <section ref={panel} className={styles.sheet} data-layout={layout} aria-label={label} onKeyDown={onKeyDown}>
       <Clock onClose={() => fold(true)} city={chapter.city} />
-      <div className={styles.body}>
-        <Plan plan={plan} chapter={chapter} />
-        <Switches chapter={chapter} />
-      </div>
-      <Viewpoints />
+      {plan && <Plan plan={plan} chapter={chapter} />}
+      <Switches chapter={chapter} />
+      <Foot />
     </section>
   )
 }
 
-/** Folded: the time in the flat and how many lamps are on, no more. */
+/** Folded: what it is, the time in the flat, and how many lamps are on. */
 function Strip({ ref, onOpen }: { ref: React.Ref<HTMLButtonElement>; onOpen: () => void }) {
   const state = useLightStore()
-  const minutes = Math.round(minutesIn(state))
+  const minutes = Math.round(minutesIn(state)) % 1440
   const lit = state.lamps.filter((lamp) => isLampOn(state, lamp.id)).length
   const phase = phaseName(elevationAt(state, minutes), minutes)
   const lamps = lit === 0 ? 'No lamps on' : `${lit} ${lit === 1 ? 'lamp' : 'lamps'} on`
@@ -118,12 +166,14 @@ function Strip({ ref, onOpen }: { ref: React.Ref<HTMLButtonElement>; onOpen: () 
       ref={ref}
       type="button"
       className={styles.strip}
+      data-dock
       aria-expanded={false}
       aria-label={`Light and floor plan. ${formatMinutes(minutes)}, ${phase}. ${lamps}.`}
       onClick={onOpen}
     >
-      <span className={styles.glyph}>
+      <span className={styles.stripName}>
         <PlanIcon />
+        <span>Plan &amp; light</span>
       </span>
       <span className="u-figures">{formatMinutes(minutes)}</span>
       <span className={styles.stripPhase}>{phase}</span>
@@ -135,6 +185,12 @@ function Strip({ ref, onOpen }: { ref: React.Ref<HTMLButtonElement>; onOpen: () 
 const PlanIcon = () => (
   <svg viewBox="0 0 20 16" width="20" height="16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5">
     <path d="M1 1h18v7h-8v7H1zM11 1v3M11 6.5V8" />
+  </svg>
+)
+
+const CloseIcon = () => (
+  <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden stroke="currentColor" strokeWidth="1.5">
+    <path d="M2 2l8 8M10 2l-8 8" />
   </svg>
 )
 
@@ -154,10 +210,8 @@ const chosenPreset = (state: LightState) =>
 
 function Clock({ onClose, city }: { onClose: () => void; city: string }) {
   const state = useLightStore()
-  const minutes = Math.round(minutesIn(state))
+  const minutes = Math.round(minutesIn(state)) % 1440
   const phase = phaseName(elevationAt(state, minutes), minutes)
-  const { rise, set } = sunTimes(state.now)
-  const percent = (date: Date) => `${(berlinClock(date).minutes / 1440) * 100}%`
   const active = chosenPreset(state)
 
   return (
@@ -171,25 +225,10 @@ function Clock({ onClose, city }: { onClose: () => void; city: string }) {
           </span>
         </p>
         <button type="button" className={styles.close} onClick={onClose} aria-label="Fold the sheet away" aria-expanded>
-          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden stroke="currentColor" strokeWidth="1.5">
-            <path d="M2 2l8 8M10 2l-8 8" />
-          </svg>
+          <CloseIcon />
         </button>
       </div>
-      <input
-        type="range"
-        className={styles.slider}
-        min={0}
-        max={1435}
-        step={5}
-        value={Math.min(1435, minutes)}
-        aria-label="Time of day in the flat"
-        aria-valuetext={`${formatMinutes(minutes)}, ${phase}`}
-        style={{ '--rise': percent(rise), '--set': percent(set) } as React.CSSProperties}
-        onChange={(e) => lightStore.choose(Number(e.target.value), true)}
-        onPointerUp={() => lightStore.choose(lightStore.get().chosen)}
-        onKeyUp={() => lightStore.choose(lightStore.get().chosen)}
-      />
+      <DaySlider />
       <div className={styles.presets} role="group" aria-label="Time of day">
         {PRESETS.map(({ id, label }) => (
           <button
@@ -202,6 +241,50 @@ function Clock({ onClose, city }: { onClose: () => void; city: string }) {
           </button>
         ))}
       </div>
+    </div>
+  )
+}
+
+/** The day as a ruler, and a button that runs along it. */
+function DaySlider() {
+  const state = useLightStore()
+  const minutes = Math.round(minutesIn(state)) % 1440
+  const phase = phaseName(elevationAt(state, minutes), minutes)
+  const { rise, set } = sunTimes(state.now)
+  const percent = (date: Date) => `${(berlinClock(date).minutes / 1440) * 100}%`
+  const release = () => {
+    const { chosen, scrubbing, playing } = lightStore.get()
+    if (scrubbing && !playing) lightStore.choose(chosen)
+  }
+  return (
+    <div className={styles.day}>
+      <button
+        type="button"
+        className={styles.play}
+        title={state.playing ? 'Stop here' : 'Play the day'}
+        aria-label={state.playing ? 'Stop the day here' : 'Play the day'}
+        onClick={() => (state.playing ? lightStore.stopDay() : lightStore.playDay())}
+      >
+        <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden fill="currentColor">
+          <path d={state.playing ? 'M2 2h8v8H2z' : 'M2.5 1l8 5-8 5z'} />
+        </svg>
+      </button>
+      <input
+        type="range"
+        className={styles.slider}
+        min={0}
+        max={1435}
+        step={5}
+        value={Math.min(1435, minutes)}
+        aria-label="Time of day in the flat"
+        aria-valuetext={`${formatMinutes(minutes)}, ${phase}`}
+        style={{ '--rise': percent(rise), '--set': percent(set) } as React.CSSProperties}
+        onPointerDown={() => lightStore.stopDay()}
+        onChange={(e) => lightStore.choose(Number(e.target.value), true)}
+        onPointerUp={release}
+        onKeyUp={release}
+        onBlur={release}
+      />
     </div>
   )
 }
@@ -244,7 +327,7 @@ function Plan({ plan, chapter }: { plan: FloorPlan; chapter: Chapter }) {
 
   return (
     <div className={styles.planBox}>
-      <div className={styles.plan} style={{ aspectRatio: `${width} / ${height}` }}>
+      <div className={styles.plan} style={{ aspectRatio: `${width} / ${height}`, maxWidth: `${(PLAN_HEIGHT * width) / height}px` }}>
         <svg viewBox={`${left} ${top} ${width} ${height}`} aria-hidden>
           <defs>
             <pattern id={hatch} width="0.34" height="0.34" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -335,9 +418,11 @@ function Switches({ chapter }: { chapter: Chapter }) {
           <Switch label={lamp.label} on={isLampOn(state, lamp.id)} onClick={() => switchLamp(chapter, lamp.id)} />
         </li>
       ))}
-      <li>
-        <Switch label="Boombox" on={playing} onClick={() => music.toggle(0)} />
-      </li>
+      {chapter.baked?.boombox && (
+        <li>
+          <Switch label="Boombox" on={playing} onClick={() => music.toggle(0)} />
+        </li>
+      )}
     </ul>
   )
 }
@@ -351,22 +436,147 @@ function Switch({ label, on, onClick }: { label: string; on: boolean; onClick: (
   )
 }
 
-/** On a phone the marks on the plan are too small to hit, so they get names. */
-function Viewpoints() {
-  const { stops, stop } = useTour()
-  if (!stops.length) return null
+const WEATHER: Record<WeatherKind, string> = {
+  clear: 'Clear',
+  cloud: 'Cloudy',
+  rain: 'Rain',
+  snow: 'Snow',
+  fog: 'Fog',
+}
+
+/** The weather, for places it is known for. */
+function useOutside() {
+  const { chapter } = useChapter()
+  const outside = useWeather()
+  return chapter.baked?.weather ? outside : null
+}
+
+/** Signed off like the sheet itself: the weather outside, and a way to pass the view on. */
+function Foot() {
+  const outside = useOutside()
   return (
-    <div className={styles.viewpoints} role="group" aria-label="Look around from">
+    <div className={styles.foot}>
+      {outside && (
+        <dl>
+          <dt>
+            Weather,{' '}
+            <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
+              Open-Meteo
+            </a>
+          </dt>
+          <dd className="u-figures">
+            {WEATHER[outside.kind]}, {outside.temperature}&nbsp;°C
+          </dd>
+        </dl>
+      )}
+      <CopyLink />
+    </div>
+  )
+}
+
+function CopyLink() {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = window.setTimeout(() => setCopied(false), 2200)
+    return () => window.clearTimeout(timer)
+  }, [copied])
+  const copy = async () => {
+    const link = linkToView()
+    try {
+      await navigator.clipboard.writeText(link)
+      setCopied(true)
+    } catch {
+      // Not allowed, or not a secure page: let them copy it by hand.
+      window.prompt('Link to this view', link)
+    }
+  }
+  return (
+    <button type="button" className={styles.copy} onClick={copy}>
+      <span aria-live="polite">{copied ? 'Link copied' : 'Copy link to this view'}</span>
+    </button>
+  )
+}
+
+// ------------------------------------------------------- along the foot of a phone
+
+const TABS = [
+  { id: 'lamps', label: 'Lamps' },
+  { id: 'time', label: 'Time' },
+  { id: 'places', label: 'Places' },
+] as const
+type Tab = (typeof TABS)[number]['id']
+
+/** The same things one at a time, in a drawer low enough to see what they do. */
+function Drawer({ chapter, onClose }: { chapter: Chapter; onClose: () => void }) {
+  const [tab, setTab] = useState<Tab>('lamps')
+  const { stops } = useTour()
+  const outside = useOutside()
+  const state = useLightStore()
+  return (
+    <>
+      <div className={styles.tabs}>
+        <div role="group" aria-label="Show">
+          {TABS.filter(({ id }) => id !== 'places' || stops.length).map(({ id, label }) => (
+            <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="u-figures">
+          {formatMinutes(Math.round(minutesIn(state)) % 1440)}
+          {outside && <span>{`${WEATHER[outside.kind]}, ${outside.temperature} °C`}</span>}
+        </p>
+        <button type="button" className={styles.close} onClick={onClose} aria-label="Fold the sheet away" aria-expanded>
+          <CloseIcon />
+        </button>
+      </div>
+      {tab === 'lamps' && <Switches chapter={chapter} />}
+      {tab === 'time' && (
+        <div className={styles.timeRow}>
+          <DaySlider />
+          <button type="button" aria-pressed={state.chosen === null} onClick={() => lightStore.choose(null)}>
+            Now
+          </button>
+        </div>
+      )}
+      {tab === 'places' && <PlaceNames share />}
+    </>
+  )
+}
+
+/** At a viewpoint: the others, and the way back out. */
+function Places() {
+  const { chapter } = useChapter()
+  return (
+    <div className={styles.places} data-dock>
+      <button type="button" className={styles.out} onClick={() => tour.leave()} aria-label={`Back out of the ${chapter.label} flat`}>
+        <span aria-hidden>&larr;</span> Out
+      </button>
+      <PlaceNames />
+    </div>
+  )
+}
+
+function PlaceNames({ share = false }: { share?: boolean }) {
+  const { stops, stop } = useTour()
+  const row = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const chosen = row.current?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (!chosen || !row.current) return
+    row.current.scrollTo({
+      left: chosen.offsetLeft - (row.current.clientWidth - chosen.offsetWidth) / 2,
+      behavior: reducedMotion() ? 'instant' : 'smooth',
+    })
+  }, [stop])
+  return (
+    <div ref={row} className={styles.names} role="group" aria-label="Look around from">
       {stops.map(({ id, label }) => (
-        <button
-          key={id}
-          type="button"
-          aria-pressed={stop === id}
-          onClick={() => (stop === id ? tour.leave() : tour.go(id))}
-        >
+        <button key={id} type="button" aria-pressed={stop === id} onClick={() => tour.go(id)}>
           {label}
         </button>
       ))}
+      {share && <CopyLink />}
     </div>
   )
 }

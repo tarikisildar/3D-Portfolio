@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Rect } from '@/data/chapters'
-import { REFLECTION, ROOM_VERTEX_PARS, TONE } from './shaders'
+import { REFLECTION, ROOM_VERTEX_PARS, TONE, WASH } from './shaders'
 import { PACKED_RANGE } from './lightmaps'
 
 /**
@@ -14,7 +14,7 @@ import { PACKED_RANGE } from './lightmaps'
  */
 
 /** Uniform objects shared by every material: set once, seen everywhere. */
-export function createRoomUniforms(rooms: Rect[]) {
+export function createRoomUniforms(rooms: Rect[], extent: Rect) {
   return {
     uRoomInverse: { value: new THREE.Matrix4() },
     uToRoom: { value: new THREE.Matrix3() },
@@ -32,11 +32,17 @@ export function createRoomUniforms(rooms: Rect[]) {
     uContrast: { value: 1.2 },
     uSqueeze: { value: 0.5 },
     uSheen: { value: 1 },
+    /** Outer walls: x and z of two corners. */
+    uOuter: { value: new THREE.Vector4(...extent) },
     /** Rooms of the plan, x and z of two corners, and how far each is lifted. */
     uRooms: { value: rooms.map((r) => new THREE.Vector4(...r)) },
     uGain: { value: rooms.map(() => 1) },
     /** Light that is everywhere; see lights_fragment_maps. */
     uFloor: { value: new THREE.Color(0, 0, 0) },
+    /** How far light has spread over the bare model on arrival; 1 is all of it. */
+    uWash: { value: 1 },
+    /** By day it comes in at the windows; at night the room just emerges. */
+    uWashSpread: { value: 0 },
     /** 1 in the overview, 0 at eye level. */
     uOpen: { value: 1 },
     /** Areas that are not shown: x and z of two corners each. */
@@ -112,7 +118,7 @@ const EXTERIOR = /* glsl */ `
   if (uOpen > 0.0) {
     vec2 at = vRoom.xz;
     vec3 n = uToRoom * inverseTransformDirection(normal, viewMatrix);
-    vec2 past = max(vec2(-5.375, -3.155) - at, at - vec2(4.215, 3.155));
+    vec2 past = max(uOuter.xy + 0.205 - at, at - uOuter.zw + 0.205);
     // The ends of inner walls lie level with those faces, but look outwards.
     vec2 looks = step(0.5, sign(at) * n.xz) * 0.03;
     float outside = step(0.0, max(past.x + looks.x, past.y + looks.y));
@@ -228,11 +234,13 @@ export function createMaterial(
         uniform vec3 uExterior;
         uniform float uOpen;
         uniform vec4 uPrivate[2];
+        uniform vec4 uOuter;
         ${flat ? `uniform vec3 ${flat};` : ''}
         ${glow || shade ? 'uniform vec3 uGlow;' : ''}
         ${shade ? 'uniform vec3 uShadeMin; uniform vec3 uShadeMax; uniform vec3 uBulb;' : ''}
         ${cones ? 'uniform vec4 uConeRect; uniform float uPulse;' : ''}
         ${TONE}
+        ${WASH}
         ${REFLECTION}`
       )
       .replace('#include <map_fragment>', cones ? CONES : '#include <map_fragment>')
@@ -245,7 +253,7 @@ export function createMaterial(
         `
         #ifdef USE_LIGHTMAP
           vec3 baked = texture2D(lightMap, vLightMapUv).rgb;
-          ${packed ? `baked = baked * baked * ${PACKED_RANGE.toFixed(1)};` : ''}
+          ${packed ? `baked = baked * baked * baked * ${PACKED_RANGE.toFixed(1)};` : ''}
         #else
           vec3 baked = ${flat ?? 'vec3(0.0)'};
         #endif
@@ -283,7 +291,7 @@ export function createMaterial(
         // the light straight back, most of it at a glancing angle.
         float black = 1.0 - smoothstep(0.0, 0.12, dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)));
         float graze = 1.0 - saturate(dot(geometryNormal, geometryViewDir));
-        reflectedLight.indirectSpecular += baked * black * uSheen * (0.025 + 0.2 * graze * graze);
+        reflectedLight.indirectSpecular += baked * black * uSheen * (0.03 + 0.3 * graze * graze);
         `
       )
       .replace(
@@ -298,7 +306,11 @@ export function createMaterial(
             ? 'gl_FragColor.rgb = look(gl_FragColor.rgb * uExposure * uBalance);'
             : 'gl_FragColor.rgb = roomTone(gl_FragColor.rgb);'
         }
-        ${cut ? 'gl_FragColor.rgb = mix(gl_FragColor.rgb, exterior.rgb, exterior.a);' : ''}`
+        ${cut ? 'gl_FragColor.rgb = mix(gl_FragColor.rgb, exterior.rgb, exterior.a);' : ''}
+        if (uWash < 1.0) {
+          float up = (uToRoom * inverseTransformDirection(normal, viewMatrix)).y;
+          gl_FragColor.rgb = mix(uPaper * (0.93 + 0.07 * up), gl_FragColor.rgb, washed(vRoom));
+        }`
       )
   }
   // three caches programs by source text of onBeforeCompile, which is the same
@@ -334,6 +346,8 @@ export function createCap(shared: RoomUniforms, quiet = false) {
       uniform vec3 uPaper;
       uniform vec3 uLine;
       uniform vec4 uPrivate[2];
+      uniform float uWash;
+      uniform float uWashSpread;
 
       float lines(float spacing, float halfWidth, float fadeFrom, float fadeTo) {
         float d = (vRoom.x + vRoom.z) / spacing;
@@ -356,9 +370,12 @@ export function createCap(shared: RoomUniforms, quiet = false) {
           float outline = 1.0 - smoothstep(px * 0.6, px * 1.6, abs(inset - 0.09));
           float dash = step(0.4, fract((vRoom.x - vRoom.z) / 0.32));
           float hatch = lines(0.34, 0.012, 0.3, 0.6) * step(0.09, inset);
-          vec3 color = mix(uPaper, uLine, max(hatch * 0.15, outline * dash * 0.34));
+          vec3 color = mix(uPaper, uLine, max(hatch * 0.15, outline * dash * 0.34) * uWash);
         #else
           vec3 color = mix(uInk, uHatch, lines(0.085, 0.11, 0.12, 0.3));
+          // On arrival at night the walls rise before there is any light on
+          // them, so their tops bring the pale of the drawn lines along.
+          color = mix(color, uLine, 0.32 * (1.0 - uWashSpread) * (1.0 - smoothstep(0.1, 0.75, uWash)));
         #endif
         gl_FragColor = vec4(color, 1.0);
         #include <colorspace_fragment>
@@ -418,7 +435,7 @@ export function createCaptureMaterial(shared: RoomUniforms, lightMap: THREE.Text
         vec3 color = uColor * vTint;
         if (uHasMap > 0.5) color *= texture2D(uMap, vUv).rgb;
         vec3 light = texture2D(uLight, vLight).rgb;
-        ${packed ? `light = light * light * ${PACKED_RANGE.toFixed(1)};` : ''}
+        ${packed ? `light = light * light * light * ${PACKED_RANGE.toFixed(1)};` : ''}
         light = mix(uFlat, light, uBaked);
         // A texel beside a bulb would sparkle in every rough reflection.
         gl_FragColor = vec4(min(color * light + uGlow, vec3(6.0)), 1.0);

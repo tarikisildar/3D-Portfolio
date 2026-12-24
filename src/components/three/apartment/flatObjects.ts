@@ -1,4 +1,4 @@
-import { getPulse, isLoopOn, play, preload, startLoop, stopLoop } from '@/utils/roomAudio'
+import { getPulse, isLoopOn, isMuted, onMutedChange, play, preload, startLoop, stopLoop } from '@/utils/roomAudio'
 import { registerRoomObject } from './roomObjects'
 
 /** The things in the Nuremberg flat that do something. */
@@ -37,7 +37,12 @@ registerRoomObject('boombox', {
     music.toggle(pan)
     move('hop')
   },
-  isActive: music.isOn,
+  // The cones stand still when there is nothing to hear.
+  isActive: () => music.isOn() && !isMuted(),
+  subscribe(listener) {
+    const stops = [music.subscribe(listener), onMutedChange(listener)]
+    return () => stops.forEach((stop) => stop())
+  },
   pulse: getPulse,
 })
 registerRoomObject('monkey', {
@@ -58,22 +63,47 @@ registerRoomObject('medals', {
     move('sway')
   },
 })
+// Neither leaves its place: the light under them was baked with them standing there.
 registerRoomObject('kettle', {
   label: 'Kettle',
-  onApproach: () => preload('pour'),
+  onApproach: () => preload('moka'),
   onActivate: ({ pan, move, effect }) => {
-    play('pour', { pan })
-    move('tilt')
+    play('moka', { pan, gain: 0.7 })
+    move('simmer')
     effect('steam')
   },
 })
 registerRoomObject('moka', {
   label: 'Moka pot',
-  onActivate: ({ move, effect }) => {
-    move('shake')
+  onApproach: () => preload('moka'),
+  onActivate: ({ pan, move, effect }) => {
+    play('moka', { pan })
+    move('simmer')
     effect('steam')
   },
 })
-registerRoomObject('grinder', { label: 'Coffee grinder', onActivate: ({ move }) => move('shake') })
-registerRoomObject('washer', { label: 'Washing machine', onActivate: ({ move }) => move('spin') })
-registerRoomObject('oven', { label: 'Oven', onActivate: ({ effect }) => effect('glow') })
+registerRoomObject('grinder', {
+  label: 'Coffee grinder',
+  onApproach: () => preload('grinder'),
+  onActivate: ({ pan, move }) => {
+    play('grinder', { pan })
+    move('shake')
+  },
+})
+registerRoomObject('washer', {
+  label: 'Washing machine',
+  onApproach: () => preload('washer'),
+  onActivate: ({ pan, move }) => {
+    play('washer', { pan })
+    move('spin')
+  },
+})
+registerRoomObject('oven', {
+  label: 'Oven',
+  onApproach: () => preload('oven'),
+  onActivate: ({ pan, effect }) => {
+    play('oven', { pan })
+    // The glass, which lies behind the handle and the knobs.
+    effect('glow', { sides: 0.0625, bottom: 0.2625, top: 0.6295, back: 0.055 })
+  },
+})

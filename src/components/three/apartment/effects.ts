@@ -3,6 +3,8 @@ import * as THREE from 'three'
 /** Short-lived extras for the things in the room: steam, and a warm glow. */
 
 export type Effect = 'steam' | 'glow'
+/** Which part of a thing's front glows, in metres from its sides, the floor and its foremost point. */
+export type Pane = { sides: number; bottom: number; top: number; back: number }
 
 const SECONDS: Record<Effect, number> = { steam: 6, glow: 5 }
 
@@ -12,8 +14,8 @@ export class Effects {
 
   constructor(private readonly parent: THREE.Object3D) {}
 
-  /** At a room-space point: the spout for steam, the middle for a glow. */
-  play(effect: Effect, key: string, at: THREE.Vector3) {
+  /** On the thing with these room-space bounds: above it for steam, on its front for a glow. */
+  play(effect: Effect, key: string, bounds: THREE.Box3, pane?: Pane) {
     const already = this.running.find((r) => r.key === key)
     if (already) {
       // Clicked again: carry on for longer rather than start over.
@@ -22,9 +24,16 @@ export class Effects {
     }
     const material = effect === 'steam' ? steam() : glow()
     const mesh = new THREE.Mesh(this.quad, material)
-    mesh.scale.set(effect === 'steam' ? 0.16 : 0.75, effect === 'steam' ? 0.34 : 0.75, 1)
-    mesh.position.copy(at)
-    if (effect === 'steam') mesh.position.y += 0.17
+    bounds.getCenter(mesh.position)
+    if (effect === 'steam') {
+      mesh.scale.set(0.2, 0.42, 1)
+      mesh.position.y = bounds.max.y + 0.19
+    } else {
+      const { sides, bottom, top, back } = pane ?? { sides: 0, bottom: bounds.min.y, top: bounds.max.y, back: 0 }
+      mesh.scale.set(bounds.max.x - bounds.min.x - sides * 2, top - bottom, 1)
+      mesh.position.y = (top + bottom) / 2
+      mesh.position.z = bounds.max.z - back + 0.002
+    }
     mesh.renderOrder = 5
     mesh.raycast = () => {}
     this.parent.add(mesh)
@@ -39,9 +48,11 @@ export class Effects {
       const { uniforms } = item.material as THREE.ShaderMaterial
       uniforms.uT.value = item.t
       uniforms.uLight.value = light
-      // Face the camera, but stay upright.
-      const eye = item.mesh.parent!.worldToLocal(_eye.setFromMatrixPosition(camera.matrixWorld))
-      item.mesh.rotation.y = Math.atan2(eye.x - item.mesh.position.x, eye.z - item.mesh.position.z)
+      if (item.effect === 'steam') {
+        // Face the camera, but stay upright.
+        const eye = item.mesh.parent!.worldToLocal(_eye.setFromMatrixPosition(camera.matrixWorld))
+        item.mesh.rotation.y = Math.atan2(eye.x - item.mesh.position.x, eye.z - item.mesh.position.z)
+      }
       if (item.t >= 1) {
         this.parent.remove(item.mesh)
         item.material.dispose()
@@ -103,7 +114,12 @@ const steam = () =>
       float body = wisp(x + 0.03, y, 0.0) + 0.7 * wisp(x - 0.05, y, 2.4);
       float rise = smoothstep(0.0, 0.12, uT) * (1.0 - smoothstep(0.65, 1.0, uT));
       float ends = smoothstep(0.0, 0.08, y) * pow(1.0 - y, 1.3) * (1.0 - smoothstep(uT * 9.0 - 0.3, uT * 9.0, y));
-      gl_FragColor = vec4(vec3(0.62 + 0.36 * uLight), body * rise * ends * 0.5);
+      // White on dark, and on a pale wall the shade of it: thin parts are drawn
+      // darker than the wall, thick ones lighter.
+      float thick = clamp(body * rise * ends, 0.0, 1.0);
+      vec3 shade = mix(vec3(0.42, 0.46, 0.5), vec3(1.0), smoothstep(0.12, 0.75, thick));
+      vec3 color = shade * mix(vec3(0.94, 0.88, 0.8), vec3(1.0), uLight);
+      gl_FragColor = vec4(color, thick * 0.95);
     }`,
     THREE.NormalBlending
   )
@@ -112,9 +128,11 @@ const glow = () =>
   make(
     /* glsl */ `
     void main() {
-      float d = length(vUv - 0.5) * 2.0;
+      vec2 in01 = smoothstep(-0.12, 0.3, vUv) * smoothstep(-0.12, 0.3, 1.0 - vUv);
       float level = smoothstep(0.0, 0.2, uT) * (1.0 - smoothstep(0.6, 1.0, uT));
-      gl_FragColor = vec4(vec3(1.0, 0.42, 0.1) * level * 0.55 * pow(max(0.0, 1.0 - d), 2.2), 1.0);
+      // The element is at the bottom, and flickers a little.
+      float heat = (0.55 + 0.45 * (1.0 - vUv.y)) * (0.94 + 0.06 * sin(uT * 90.0));
+      gl_FragColor = vec4(vec3(1.0, 0.4, 0.09) * level * 0.6 * heat * in01.x * in01.y, 1.0);
     }`,
     THREE.AdditiveBlending
   )

@@ -26,6 +26,7 @@ export function createSheet(shared: RoomUniforms, footprint: THREE.Vector4) {
       uniform vec3 uInk;
       uniform vec4 uFootprint;
       uniform float uOpen;
+      uniform float uWash;
 
       float grid(vec2 p) {
         vec2 width = fwidth(p);
@@ -44,8 +45,8 @@ export function createSheet(shared: RoomUniforms, footprint: THREE.Vector4) {
         float lines = grid(p) * 0.09 + grid(p / 5.0) * 0.09;
         // Light on dark carries further than dark on light.
         float quiet = mix(0.5, 1.0, smoothstep(0.1, 0.5, uPaper.r));
-        vec3 color = mix(uPaper, uLine, lines * fade * uOpen * quiet);
-        color = mix(color, uInk, 0.3 * exp(-away * 2.6) * uOpen);
+        vec3 color = mix(uPaper, uLine, lines * fade * uOpen * quiet * uWash);
+        color = mix(color, uInk, 0.3 * exp(-away * 2.6) * uOpen * uWash);
         gl_FragColor = vec4(color, 1.0);
         #include <colorspace_fragment>
       }
@@ -61,6 +62,8 @@ export function createSheet(shared: RoomUniforms, footprint: THREE.Vector4) {
   sheet.raycast = () => {}
   return sheet
 }
+
+export const LABEL_OPACITY = 0.5
 
 /** A word lettered on the floor plan, in the sheet's own style. */
 export function paintLabel(text: string) {
@@ -80,7 +83,7 @@ export function paintLabel(text: string) {
   const material = new THREE.MeshBasicMaterial({
     map: texture,
     transparent: true,
-    opacity: 0.5,
+    opacity: LABEL_OPACITY,
     depthWrite: false,
     toneMapped: false,
   })

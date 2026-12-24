@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { RoomUniforms } from './materials'
-import { REFLECTION, ROOM_VERTEX_PARS, TONE } from './shaders'
+import { REFLECTION, ROOM_VERTEX_PARS, TONE, WASH } from './shaders'
 
 /**
  * What is outside the windows: an invented old town under a sky that follows
@@ -21,7 +21,10 @@ export type WindowUniforms = {
   uSkylineLights: { value: THREE.Texture | null }
   /** Shares of day, dusk and night in the sky. */
   uSkyMix: { value: THREE.Vector3 }
-  uSnow: { value: number }
+  /** Cloud, rain, snow and fog, 0..1 each; see AIR in weather.ts. */
+  uAir: { value: THREE.Vector4 }
+  /** How much of what falls is to be seen falling just now. */
+  uFall: { value: number }
   /** 0 in the overview, where the panes are cut open and show nothing. */
   uView: { value: number }
 }
@@ -31,7 +34,8 @@ export function createWindowUniforms(): WindowUniforms {
     uSkyline: { value: null },
     uSkylineLights: { value: null },
     uSkyMix: { value: new THREE.Vector3(1, 0, 0) },
-    uSnow: { value: 0 },
+    uAir: { value: new THREE.Vector4() },
+    uFall: { value: 0 },
     uView: { value: 0 },
   }
 }
@@ -63,8 +67,11 @@ export function createOutlook(shared: RoomUniforms, windows: WindowUniforms) {
       uniform sampler2D uSkylineLights;
       uniform vec3 uSkyMix;
       // Out of focus, so the eye stays in the room.
-      const float uBlur = 2.1;
-      uniform float uSnow;
+      const float BLUR = 4.3;
+      const float HEIGHT = ${(HIGH - LOW).toFixed(1)};
+      uniform vec4 uAir;
+      uniform float uFall;
+      uniform vec4 uOuter;
       uniform float uView;
       uniform float uTime;
       ${TONE}
@@ -93,12 +100,49 @@ export function createOutlook(shared: RoomUniforms, windows: WindowUniforms) {
         return step(0.62, seed) * (1.0 - smoothstep(0.03, 0.11 + 0.05 * seed, d));
       }
 
+      /** Streaks of rain, blurred by their own speed. */
+      float streaks(vec2 at, float cells, float speed) {
+        vec2 p = vec2(at.x * cells + at.y * cells * 0.06, at.y * cells * 0.11);
+        float column = floor(p.x);
+        p.y += uTime * speed + hash(vec2(column, cells)) * 17.0;
+        vec2 f = fract(p);
+        float drop = step(0.62, hash(vec2(column, floor(p.y))));
+        return drop * (1.0 - smoothstep(0.0, 0.09, abs(f.x - 0.5))) * smoothstep(0.0, 0.5, f.y) * (1.0 - smoothstep(0.6, 1.0, f.y));
+      }
+
+      /**
+       * Water on the pane, p in metres: which way it bends the view (xy), and
+       * how much of a drop is here (z). Small beads that stay, and larger ones
+       * that let go and run. When the clock stops they are simply drops.
+       */
+      vec3 beads(vec2 p, float size, float chance) {
+        vec2 q = p / size;
+        vec2 cell = floor(q);
+        float seed = hash(cell + size * 1000.0);
+        vec2 centre = 0.3 + 0.4 * vec2(hash(cell + 1.7), hash(cell + 9.2));
+        float radius = 0.12 + 0.2 * seed / chance;
+        vec2 from = (fract(q) - centre) / radius;
+        return seed < chance ? vec3(from, 1.0 - smoothstep(0.75, 1.0, length(from))) : vec3(0.0);
+      }
+      vec3 runner(vec2 p) {
+        float column = floor(p.x / 0.09);
+        float seed = hash(vec2(column, 5.0));
+        // Sticks, slides, sticks.
+        float clock = uTime * (0.05 + 0.05 * seed) + seed * 9.0;
+        float head = 2.6 * (1.0 - fract(clock + 0.05 * sin(clock * 40.0)));
+        float x = (fract(p.x / 0.09) - 0.5) * 0.09 - 0.02 * sin(p.y * 9.0 + seed * 20.0) * seed;
+        vec2 from = vec2(x, p.y - head) / vec2(0.009, p.y > head ? 0.022 : 0.0105);
+        return seed > 0.45 ? vec3(from, 1.0 - smoothstep(0.75, 1.0, length(from))) : vec3(0.0);
+      }
+
       void main() {
         if (vRoom.y > uCut || uView <= 0.0) discard;
         vec3 dir = normalize(vRoom - vEye);
-        // From outside you look in, not out. The panes are at either end of the
-        // flat, so which side is out follows from where they are.
-        if (dir.x * vRoom.x < 0.0) discard;
+        // From outside you look in, not out. Which side is out follows from
+        // where the pane is in the flat.
+        vec2 middle = (uOuter.xy + uOuter.zw) * 0.5;
+        vec2 across = normalize(vNormalRoom.xz + 1e-5);
+        if (dot(dir.xz, across) * dot(vRoom.xz - middle, across) < 0.0) discard;
 
         // Where the ray leaves a drum 45 m across around the flat.
         float r = 45.0;
@@ -110,6 +154,28 @@ export function createOutlook(shared: RoomUniforms, windows: WindowUniforms) {
         float azimuth = degrees(atan(hit.z, abs(hit.x)));
         float elevation = degrees(atan((hit.y - 1.5) / r));
 
+        // Measured before drops bend the view: next to one, the change from
+        // pixel to pixel says nothing about how fine the picture should be.
+        vec2 straight = vec2(azimuth / 180.0, elevation / HEIGHT);
+        float soft = BLUR * (1.0 + 0.5 * uAir.y);
+        vec2 dx = dFdx(straight) * soft;
+        vec2 dy = dFdy(straight) * soft;
+
+        vec3 water = vec3(0.0);
+        if (uAir.y > 0.0) {
+          vec2 pane = vec2(dot(vRoom.xz, vec2(-across.y, across.x)), vRoom.y);
+          water = beads(pane, 0.042, 0.36);
+          vec3 fine = beads(pane + 3.1, 0.021, 0.42);
+          if (fine.z > water.z) water = fine;
+          vec3 run = runner(pane);
+          if (run.z > water.z) water = run;
+          // Too small to make out from across the room.
+          water.z *= uAir.y * (1.0 - smoothstep(0.003, 0.008, max(fwidth(pane.x), fwidth(pane.y))));
+          // A drop is a lens: it shows the view upside down.
+          azimuth -= water.x * water.z * 7.0;
+          elevation -= water.y * water.z * 9.0;
+        }
+
         // Colours are chosen as they should look, before tone mapping.
         float up = clamp(elevation / 34.0, 0.0, 1.0);
         float climb = pow(up, 0.6);
@@ -120,38 +186,59 @@ export function createOutlook(shared: RoomUniforms, windows: WindowUniforms) {
 
         vec2 drift = vec2(azimuth * 0.045, elevation * 0.13);
         float cloud = noise(drift) * 0.55 + noise(drift * 2.3 + 4.0) * 0.3 + noise(drift * 5.1) * 0.15;
-        cloud = smoothstep(0.42, 0.85, cloud) * smoothstep(0.0, 6.0, elevation);
-        day = mix(day, vec3(1.5), cloud * 0.6);
-        dusk = mix(dusk, vec3(1.25, 0.5, 0.36), cloud * 0.5);
-        night = mix(night, vec3(0.05, 0.06, 0.1), cloud * 0.7);
+        // Fair weather has clouds as well; overcast, they close up.
+        float cover = uAir.x;
+        cloud = mix(smoothstep(0.42, 0.85, cloud) * smoothstep(0.0, 6.0, elevation), 0.82 + 0.18 * cloud, cover);
+        float folds = 0.86 + 0.28 * noise(drift * vec2(1.4, 3.0) + 9.0);
+        day = mix(day, mix(vec3(1.5), vec3(0.78, 0.84, 0.92) * folds, cover), cloud * mix(0.6, 1.0, cover));
+        dusk = mix(dusk, mix(vec3(1.25, 0.5, 0.36), vec3(0.44, 0.34, 0.38) * folds, cover), cloud * mix(0.5, 0.88, cover));
+        // Over a town, low cloud gives its lights back.
+        night = mix(night, mix(vec3(0.05, 0.06, 0.1), vec3(0.075, 0.07, 0.085) * folds, cover), cloud * mix(0.7, 1.0, cover));
 
         float stars = step(0.985, hash(floor(vec2(azimuth, elevation) * 3.0)));
         vec2 star = fract(vec2(azimuth, elevation) * 3.0) - 0.5;
         night += stars * (1.0 - cloud) * (1.0 - smoothstep(0.05, 0.2, length(star))) * 0.35
-          * smoothstep(5.0, 18.0, elevation) * (1.0 - uSnow);
+          * smoothstep(5.0, 18.0, elevation) * (1.0 - cover);
 
         vec3 sky = day * uSkyMix.x + dusk * uSkyMix.y + night * uSkyMix.z;
 
-        vec2 at = vec2(azimuth / 180.0 + 0.5, (elevation - ${LOW.toFixed(1)}) / ${(HIGH - LOW).toFixed(1)});
-        vec4 town = texture2D(uSkyline, clamp(at, 0.002, 0.998), uBlur);
-        vec4 lights = texture2D(uSkylineLights, clamp(at, 0.002, 0.998), uBlur);
+        vec2 at = vec2(azimuth / 180.0 + 0.5, (elevation - ${LOW.toFixed(1)}) / HEIGHT);
+        vec4 town = textureGrad(uSkyline, clamp(at, 0.002, 0.998), dx, dy);
+        vec4 lights = textureGrad(uSkylineLights, clamp(at, 0.002, 0.998), dx, dy);
         vec3 lightOnTown = vec3(1.05, 1.0, 0.92) * uSkyMix.x + vec3(0.42, 0.27, 0.26) * uSkyMix.y
           + vec3(0.035, 0.048, 0.085) * uSkyMix.z;
+        lightOnTown *= mix(vec3(1.0), vec3(0.66, 0.7, 0.76), cover * (1.0 - uSkyMix.z));
         // Distance: the far roofs take on the colour of the sky behind them.
         vec3 horizon = vec3(1.2, 1.28, 1.38) * uSkyMix.x + vec3(0.95, 0.45, 0.3) * uSkyMix.y
           + vec3(0.06, 0.08, 0.14) * uSkyMix.z;
-        vec3 roofs = mix(town.rgb * lightOnTown, horizon, lights.g * 0.75);
+        horizon = mix(horizon, sky, cover);
+        // Where snow lies was painted along with the roofs.
+        vec3 tiles = mix(town.rgb, vec3(0.88, 0.91, 0.96), lights.b * uAir.z);
+        float haze = mix(lights.g * 0.75, 0.55 + 0.45 * smoothstep(0.1, 0.6, lights.g), uAir.w * 0.92);
+        vec3 roofs = mix(tiles * lightOnTown, horizon, haze);
         // Windows light up one by one: each pane was painted with its own hour.
         float dark = uSkyMix.z + uSkyMix.y * 0.45;
-        roofs += vec3(0.95, 0.43, 0.13) * smoothstep(0.0, 0.12, lights.r - (1.0 - dark * 0.92)) * (1.0 - lights.g * 0.6);
+        roofs += vec3(0.95, 0.43, 0.13) * smoothstep(0.0, 0.12, lights.r - (1.0 - dark * 0.92)) * (1.0 - lights.g * 0.6)
+          * (1.0 - uAir.w * 0.75 * smoothstep(0.1, 0.5, lights.g));
         vec3 color = mix(sky, roofs, town.a);
 
-        if (uSnow > 0.0) {
-          vec2 air = vec2(azimuth, elevation) / 10.0;
+        vec2 air = vec2(azimuth, elevation) / 10.0;
+        if (uAir.z * uFall > 0.0) {
           float snow = flakes(air, 3.0, 9.0) * 0.8 + flakes(air + 3.3, 6.0, 5.5) * 0.55
             + flakes(air + 8.1, 11.0, 3.6) * 0.35;
           color = mix(color, color * 0.6 + vec3(1.0, 1.0, 1.05) * dot(lightOnTown, vec3(0.45)) + 0.02,
-            clamp(snow * uSnow, 0.0, 0.9));
+            clamp(snow * uAir.z * uFall, 0.0, 0.9));
+        }
+        if (uAir.y > 0.0) {
+          if (uFall > 0.0) {
+            float rain = streaks(air, 26.0, 7.0) * 0.5 + streaks(air + 5.1, 48.0, 5.0) * 0.35;
+            color += (dot(sky, vec3(0.33)) * 0.45 + 0.012) * rain * uFall * uAir.y;
+          }
+          // Dark at the rim, with a spark of the room or the sky on it.
+          float rim = smoothstep(0.35, 1.0, length(water.xy));
+          float spark = 1.0 - smoothstep(0.08, 0.3, length(water.xy - vec2(-0.32, 0.42)));
+          color *= 1.0 - 0.45 * rim * water.z;
+          color += (vec3(0.55, 0.36, 0.18) * uSkyMix.z * 0.5 + sky * 0.7) * spark * water.z;
         }
 
         gl_FragColor = vec4(look(color), 1.0);
@@ -214,11 +301,14 @@ export function createMirror(shared: RoomUniforms) {
       varying vec3 vNormalRoom;
       ${TONE}
       ${REFLECTION}
+      uniform vec4 uOuter;
+      ${WASH}
       void main() {
         vec3 dir = normalize(vRoom - vEye);
         vec3 n = normalize(vNormalRoom);
         n *= -sign(dot(dir, n));
         gl_FragColor = vec4(roomTone(roomReflection(vRoom, reflect(dir, n), 0.06) * vec3(0.9, 0.93, 0.92)), 1.0);
+        gl_FragColor.rgb = mix(uPaper, gl_FragColor.rgb, washed(vRoom));
         #include <colorspace_fragment>
       }
     `,
@@ -240,9 +330,10 @@ function random(seed: number) {
 /**
  * Paint the town: a far ridge with a keep and two spires, a middle distance of
  * gables, and a few big roofs close by. The second image carries, per pixel,
- * the hour a window lights up (red) and how far away it is (green).
+ * the hour a window lights up (red), how far away it is (green), and where snow
+ * would lie (blue). A plain town has neither keep nor spires.
  */
-export function paintSkyline(small: boolean, winter: boolean) {
+export function paintSkyline(small: boolean, plain = false) {
   const W = small ? 1024 : 2048
   const H = small ? 256 : 512
   const make = () => {
@@ -257,7 +348,7 @@ export function paintSkyline(small: boolean, winter: boolean) {
   const l = light.getContext('2d')
   if (!c || !l) return null
 
-  const rand = random(4711)
+  const rand = random(plain ? 90210 : 4711)
   const px = W / 180
   const py = H / (HIGH - LOW)
   const X = (azimuth: number) => (azimuth + 90) * px
@@ -295,21 +386,23 @@ export function paintSkyline(small: boolean, winter: boolean) {
     ridge.push([a, 1.4 + 1.6 * Math.exp(-(((a + 28) / 22) ** 2)) + 0.35 * Math.sin(a * 0.21) + rand() * 0.25])
   }
   ridge.push([90, LOW])
-  shape(ridge, winter ? '#8b9490' : '#7d8a74', 0.92)
+  shape(ridge, '#7d8a74', 0.92)
   const roofOf = (a: number, e: number, w: number, wall: number, roof: number, fill: string, haze: number) => {
     shape([[a, e - 6], [a, e + wall], [a + w, e + wall], [a + w, e - 6]], fill, haze)
     shape([[a - 0.1, e + wall], [a + w * 0.5, e + wall + roof], [a + w + 0.1, e + wall]], '#8a5444', haze)
   }
-  // Keep with a cap, and its hall
-  shape([[-31, 2], [-31, 5.6], [-29.4, 5.6], [-29.4, 2]], '#a08a76', 0.8)
-  shape([[-31.2, 5.6], [-30.2, 7.2], [-29.2, 5.6]], '#7b4d40', 0.8)
-  roofOf(-28.8, 2.6, 5.2, 1.2, 1.3, '#a08a76', 0.8)
-  // Two spires
-  for (const a of [16, 18.3]) {
-    shape([[a, 0], [a, 4.8], [a + 1.1, 4.8], [a + 1.1, 0]], '#94826f', 0.74)
-    shape([[a - 0.05, 4.8], [a + 0.55, 8.9], [a + 1.15, 4.8]], '#5f7a70', 0.74)
+  if (!plain) {
+    // Keep with a cap, and its hall
+    shape([[-31, 2], [-31, 5.6], [-29.4, 5.6], [-29.4, 2]], '#a08a76', 0.8)
+    shape([[-31.2, 5.6], [-30.2, 7.2], [-29.2, 5.6]], '#7b4d40', 0.8)
+    roofOf(-28.8, 2.6, 5.2, 1.2, 1.3, '#a08a76', 0.8)
+    // Two spires
+    for (const a of [16, 18.3]) {
+      shape([[a, 0], [a, 4.8], [a + 1.1, 4.8], [a + 1.1, 0]], '#94826f', 0.74)
+      shape([[a - 0.05, 4.8], [a + 0.55, 8.9], [a + 1.15, 4.8]], '#5f7a70', 0.74)
+    }
+    roofOf(12.4, 0.6, 9.5, 1.1, 2.1, '#94826f', 0.76)
   }
-  roofOf(12.4, 0.6, 9.5, 1.1, 2.1, '#94826f', 0.76)
 
   // Rows of gables, nearer and larger each time
   const rows = [
@@ -347,19 +440,18 @@ export function paintSkyline(small: boolean, winter: boolean) {
           c.lineTo(X(a + w - (lean * k) / 9), y)
           c.stroke()
         }
-        if (winter) {
-          const snow = c.createLinearGradient(0, Y(e + wall + roof), 0, Y(e + wall))
-          snow.addColorStop(0, 'rgba(236,240,246,0.92)')
-          snow.addColorStop(0.7, 'rgba(228,233,242,0.75)')
-          snow.addColorStop(1, 'rgba(220,226,238,0.35)')
-          c.fillStyle = snow
-          c.beginPath()
-          c.moveTo(X(a - 0.15), Y(e + wall))
-          c.lineTo(X(a + lean), Y(e + wall + roof))
-          c.lineTo(X(a + w - lean), Y(e + wall + roof))
-          c.lineTo(X(a + w + 0.15), Y(e + wall))
-          c.fill()
-        }
+        const haze = Math.round(row.haze * 255)
+        const snow = l.createLinearGradient(0, Y(e + wall + roof), 0, Y(e + wall))
+        snow.addColorStop(0, `rgb(0,${haze},235)`)
+        snow.addColorStop(0.7, `rgb(0,${haze},190)`)
+        snow.addColorStop(1, `rgb(0,${haze},90)`)
+        l.fillStyle = snow
+        l.beginPath()
+        l.moveTo(X(a - 0.15), Y(e + wall))
+        l.lineTo(X(a + lean), Y(e + wall + roof))
+        l.lineTo(X(a + w - lean), Y(e + wall + roof))
+        l.lineTo(X(a + w + 0.15), Y(e + wall))
+        l.fill()
         // Dormers
         const count = Math.floor(rand() * 3) + (row.w > 5 ? 1 : 0)
         for (let k = 0; k < count; k++) {

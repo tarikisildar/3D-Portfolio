@@ -2,7 +2,8 @@ import { useSyncExternalStore } from 'react'
 
 /**
  * Walking round the flat: which viewpoint the visitor has picked on the floor
- * plan, if any. Kept out of the URL, because it is a glance and not a page.
+ * plan, if any. Kept out of the address, because it is a glance and not a page;
+ * viewLink.ts makes an address of it on request.
  */
 
 export type Stop = {
@@ -17,9 +18,15 @@ export type Stop = {
 /** Room taken up by the sheet over the stage, in CSS pixels. */
 export type SheetSpace = { left: number; bottom: number }
 
-type TourState = { stops: Stop[]; stop: string | null; sheet: SheetSpace }
+type TourState = {
+  stops: Stop[]
+  stop: string | null
+  /** Asked for by a link, to go to once the room is up. */
+  asked: string | null
+  sheet: SheetSpace
+}
 
-let state: TourState = { stops: [], stop: null, sheet: { left: 0, bottom: 0 } }
+let state: TourState = { stops: [], stop: null, asked: null, sheet: { left: 0, bottom: 0 } }
 const listeners = new Set<() => void>()
 const set = (next: Partial<TourState>) => {
   state = { ...state, ...next }
@@ -42,9 +49,10 @@ export const tour = {
   setStops(stops: Stop[]) {
     if (stops.length || state.stops.length) set({ stops })
   },
-  go: (stop: string) => set({ stop }),
+  go: (stop: string) => set({ stop, asked: null }),
+  ask: (stop: string | null) => set({ asked: stop }),
   leave() {
-    if (state.stop) set({ stop: null })
+    if (state.stop || state.asked) set({ stop: null, asked: null })
   },
   setSheet(sheet: SheetSpace) {
     if (sheet.left !== state.sheet.left || sheet.bottom !== state.sheet.bottom) set({ sheet })
