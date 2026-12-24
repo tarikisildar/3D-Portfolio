@@ -178,9 +178,7 @@ export function Walk({ view, chapter, floor, dragged }: Props) {
       // Let go where we could not hear it, such as outside the window.
       if (!e.buttons) return onUp(e)
       if (!start.dragging) {
-        const mouse = e.pointerType === 'mouse'
-        // Up and down is for the page, on a screen that is touched.
-        if (Math.hypot(e.clientX - start.x, mouse ? e.clientY - start.y : 0) < DRAG_SLOP) return
+        if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < DRAG_SLOP) return
         start.dragging = true
         speed = 0
         last = { x: e.clientX, y: e.clientY, time: e.timeStamp }
@@ -195,7 +193,7 @@ export function Walk({ view, chapter, floor, dragged }: Props) {
       const across = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(lens.fov / 2)) * lens.aspect)
       const rate = across / canvas.clientWidth
       const dx = (e.clientX - last.x) * rate
-      walker.look(-dx, e.pointerType === 'mouse' ? (e.clientY - last.y) * rate : 0)
+      walker.look(-dx, (e.clientY - last.y) * rate)
       const dt = (e.timeStamp - last.time) / 1000
       if (dt > 0.004) speed += (dx / dt - speed) * Math.min(1, dt * 20)
       last = { x: e.clientX, y: e.clientY, time: e.timeStamp }
@@ -244,7 +242,9 @@ export function Walk({ view, chapter, floor, dragged }: Props) {
       if (window.scrollY - from > rigState.stage * 0.4) tour.leave()
     }
 
-    canvas.style.touchAction = 'pan-y'
+    // In here a finger turns the head, up and down as well. The page still scrolls
+    // from anywhere below the stage, and two fingers still enlarge it.
+    canvas.style.touchAction = 'pinch-zoom'
     canvas.addEventListener('pointerdown', onDown)
     canvas.addEventListener('pointermove', onMove)
     // Until it is a drag the pointer is not captured, and may be let go over the page.

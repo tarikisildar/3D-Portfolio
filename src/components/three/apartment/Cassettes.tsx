@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import type { TapeId } from '@/data/chapters'
 import { isMuted, onMutedChange, preload, setMuted } from '@/utils/roomAudio'
 import { music, TAPES, type Deck } from './flatObjects'
@@ -14,6 +15,9 @@ import styles from './Cassettes.module.css'
  * has been picked and not before: until then Spotify knows nothing of the
  * visit, and the rack says that this is about to change. `rack` false leaves
  * just that player, for when the sheet is folded or shows something else.
+ *
+ * A phone's stage is too low for both the room and a player, so there it has a
+ * bar of its own on the page; see PlayerBar.
  */
 
 const useDeck = () => useSyncExternalStore(music.subscribe, music.get, music.get)
@@ -27,13 +31,22 @@ export const usePicked = () => useSyncExternalStore(music.subscribe, () => music
 
 const small = () => preload('tape-stop', 'tape-open', 'tape-shut', 'tape-play')
 
-export function Cassettes({ tapes, rack }: { tapes: TapeId[]; rack: boolean }) {
+type Props = {
+  tapes: TapeId[]
+  rack: boolean
+  /** The player is somewhere else: in the bar. */
+  apart?: boolean
+  /** Another album was put in, here in the rack. */
+  onAlbum?: () => void
+}
+
+export function Cassettes({ tapes, rack, apart = false, onAlbum }: Props) {
   const deck = useDeck()
   const muted = useMuted()
   const { spotify } = TAPES[deck.tape]
   if (!rack && !spotify) return null
   return (
-    <div className={styles.rack} data-player={spotify ? true : undefined}>
+    <div className={styles.rack} data-player={(spotify && !apart) || undefined}>
       <div className={styles.inner}>
         {rack && (
           <div className={styles.tapes} role="group" aria-label="Cassettes for the boombox">
@@ -50,7 +63,10 @@ export function Cassettes({ tapes, rack }: { tapes: TapeId[]; rack: boolean }) {
                   data-in={inside || undefined}
                   // With the sound off the mixtape stands still.
                   data-turning={(inside && deck.on && (Boolean(spotify) || !muted)) || undefined}
-                  onClick={() => music.choose(id)}
+                  onClick={() => {
+                    music.choose(id)
+                    if (!inside && TAPES[id].spotify) onAlbum?.()
+                  }}
                   onPointerEnter={small}
                   onFocus={small}
                 >
@@ -61,12 +77,61 @@ export function Cassettes({ tapes, rack }: { tapes: TapeId[]; rack: boolean }) {
             })}
           </div>
         )}
-        {spotify && deck.trouble !== 'lost' && <Seat key={deck.tries} />}
+        {spotify && !apart && deck.trouble !== 'lost' && <Seat key={deck.tries} />}
         <div className={styles.about}>
-          {spotify ? <AlbumNote deck={deck} /> : <MixtapeNote deck={deck} muted={muted} />}
+          {!spotify ? (
+            <MixtapeNote deck={deck} muted={muted} brief={apart} />
+          ) : apart ? (
+            <p className={styles.note}>{PREVIEWS}</p>
+          ) : (
+            <AlbumNote deck={deck} />
+          )}
         </div>
       </div>
     </div>
+  )
+}
+
+/**
+ * Spotify's player on phones: a bar on the page, above the site's own, as music
+ * players have it. The whole room stays in view and in reach, and so does the
+ * player when somebody reads on.
+ */
+export function PlayerBar() {
+  const deck = useDeck()
+  const bar = useRef<HTMLElement>(null)
+  const shown = Boolean(TAPES[deck.tape].spotify)
+  // The end of the page has to come out from under it.
+  useEffect(() => {
+    const element = bar.current
+    if (!element) return
+    const root = document.documentElement
+    const observer = new ResizeObserver(() => root.style.setProperty('--player-h', `${element.offsetHeight}px`))
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty('--player-h')
+    }
+  }, [shown])
+  if (!shown) return null
+  return createPortal(
+    <section ref={bar} className={styles.bar} aria-label="Music in the flat">
+      {deck.trouble && (
+        <div className={styles.about}>
+          <AlbumNote deck={deck} ejects={false} />
+        </div>
+      )}
+      <div className={styles.row}>
+        {deck.trouble !== 'lost' && <Seat key={deck.tries} />}
+        <button type="button" className={styles.eject} onClick={() => music.eject()} aria-label="Eject the cassette">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden fill="currentColor">
+            <path d="M8 2l6 7.5H2zM2 11.5h12v2H2z" />
+          </svg>
+          <span aria-hidden>Eject</span>
+        </button>
+      </div>
+    </section>,
+    document.body
   )
 }
 
@@ -77,16 +142,17 @@ function Seat() {
   return <div ref={host} className={styles.player} />
 }
 
-function MixtapeNote({ deck, muted }: { deck: Deck; muted: boolean }) {
+/** `brief` where every line hides a piece of the room. */
+function MixtapeNote({ deck, muted, brief }: { deck: Deck; muted: boolean; brief: boolean }) {
   useEffect(() => music.tell(), [])
   return (
     <>
       <div>
-        <p className={styles.title}>Mixtape</p>
+        {!brief && <p className={styles.title}>Mixtape</p>}
         <p className={styles.note} aria-live="polite">
-          {deck.trouble ? 'This tape did not load. Try it again.' : 'An original tune, made for this flat.'}
+          {deck.trouble ? 'This tape did not load. Try it again.' : !brief && 'An original tune, made for this flat.'}
         </p>
-        <p className={styles.note}>The others play from Spotify, which then sees your visit.</p>
+        <p className={styles.note}>{brief ? 'The albums' : 'The others'} play from Spotify, which then sees your visit.</p>
       </div>
       {deck.on && muted && (
         <button type="button" className={styles.link} onClick={() => setMuted(false)}>
@@ -97,7 +163,9 @@ function MixtapeNote({ deck, muted }: { deck: Deck; muted: boolean }) {
   )
 }
 
-function AlbumNote({ deck: { tape, trouble } }: { deck: Deck }) {
+const PREVIEWS = 'Previews here, maybe more with a Spotify login.'
+
+function AlbumNote({ deck: { tape, trouble }, ejects = true }: { deck: Deck; ejects?: boolean }) {
   const { artist, spotify } = TAPES[tape]
   return (
     <>
@@ -108,7 +176,7 @@ function AlbumNote({ deck: { tape, trouble } }: { deck: Deck }) {
             ? 'Press play in the player.'
             : trouble === 'muted'
               ? 'Sound is off.'
-              : 'Previews here, maybe more with a Spotify login.'}
+              : PREVIEWS}
       </p>
       {trouble === 'lost' && (
         <a
@@ -133,9 +201,11 @@ function AlbumNote({ deck: { tape, trouble } }: { deck: Deck }) {
           Turn it on
         </button>
       )}
-      <button type="button" className={styles.link} onClick={() => music.eject()}>
-        Eject
-      </button>
+      {ejects && (
+        <button type="button" className={styles.link} onClick={() => music.eject()}>
+          Eject
+        </button>
+      )}
     </>
   )
 }

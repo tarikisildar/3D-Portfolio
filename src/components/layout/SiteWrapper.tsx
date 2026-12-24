@@ -84,7 +84,7 @@ export default function SiteWrapper({ children, year }: SiteWrapperProps) {
             id="content"
             tabIndex={-1}
             className="relative z-10 bg-[var(--plaster)]"
-            style={{ paddingBottom: 'calc(var(--rail-h) + env(safe-area-inset-bottom))' }}
+            style={{ paddingBottom: 'calc(var(--rail-h) + var(--player-h, 0px) + env(safe-area-inset-bottom))' }}
           >
             {children}
             <Footer year={year} />
