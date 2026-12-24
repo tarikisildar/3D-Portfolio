@@ -9,6 +9,7 @@ import os
 import sys
 
 import bpy
+import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The apartment folder first: `bake` below has to be the flat's, not this file.
@@ -22,6 +23,25 @@ import room  # noqa: E402
 import shots  # noqa: E402,F401
 
 
+# Brightest light kept in a map. A small patch of sun is far brighter than the
+# rest of the room, and white either way; scaled to it, a wall is left so few of
+# the 255 steps that they show as bands.
+LIMIT = {"day": 1.6, "dusk": 0.8}
+whole_range = kit.encode
+
+
+def encode(path, mask):
+    limit = LIMIT.get(os.path.basename(path)[:-4])
+    if limit:
+        img = bpy.data.images.load(path)
+        px = np.empty(img.size[0] * img.size[1] * img.channels, np.float32)
+        img.pixels.foreach_get(px)
+        mask = mask * (px.reshape(*mask.shape, -1)[..., :3].max(2) <= limit)
+        bpy.data.images.remove(img)
+    return whole_range(path, mask)
+
+
+kit.encode = encode
 kit.seldom_seen = lambda c: c.x > room.E_ + 0.1 or c.y > room.N + 0.1
 
 

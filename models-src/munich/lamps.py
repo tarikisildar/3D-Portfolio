@@ -12,15 +12,16 @@ from mathutils import Vector
 import lights
 import room
 
-SCREEN = (0.66, 0.80, 1.0)
+SCREEN = (0.72, 0.85, 1.0)
 FAN = (1.0, 0.16, 0.07)
-# The same warm bulb as in the flat: both rooms are drawn on one evening.
-BULB = lights.WARM
+# A neutral white, the one of the ceiling lights in the flat, and not much of it:
+# at night this room belongs to its screens.
+BULB = lights.CEIL
 
 # group: (tag of the glowing part, colour, watts, radius), as in lights.py
 lights.LAMPS = {
-    "ceiling": ("bulb_ceiling", BULB, 66, 0.11),
-    "screens": ("screen", SCREEN, 19, 0),
+    "ceiling": ("bulb_ceiling", BULB, 40, 0.11),
+    "screens": ("screen", SCREEN, 64, 0),
     "pc": ("bulb_pc", FAN, 4.5, 0.03),
 }
 lights.SHADE_OF = {}
@@ -57,7 +58,8 @@ def setup():
     p = lights.centre(lights.tagged("bulb_ceiling"))
     lamp(group("ceiling"), "ceiling", "POINT", watts, colour, (p.x, p.y, room.H - 0.17), shadow_soft_size=radius)
 
-    # Each screen lights what is in front of it, by its size.
+    # Each screen lights what is in front of it, by its size, and little to the
+    # side, as monitors do: that makes the pool of light on desk, chair and floor.
     _, colour, watts, _ = lights.LAMPS["screens"]
     c = group("screens")
     screens = lights.tagged("screen")
@@ -66,7 +68,7 @@ def setup():
         n = o.data.polygons[0].normal
         side = [o.data.vertices[i].co for i in o.data.polygons[0].vertices]
         lamp(c, o.name + " light", "AREA", watts * area[o.name] / sum(area.values()), colour, lights.centre([o]) + n * 0.004, n,
-             shape="RECTANGLE", size=max((side[1] - side[0]).length, 0.05), size_y=max((side[2] - side[1]).length, 0.05))
+             spread=math.radians(142), shape="RECTANGLE", size=max((side[1] - side[0]).length, 0.05), size_y=max((side[2] - side[1]).length, 0.05))
 
     # Lit fans: one light behind each ring, inside the case, and one before it.
     _, colour, watts, radius = lights.LAMPS["pc"]

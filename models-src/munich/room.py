@@ -46,9 +46,9 @@ W, S, _ = at(-0.555, -0.900, 0)
 E_, N, H = at(2.405, 2.063, 1.29)
 T = 0.22    # walls, as thick as the flat's
 
-WALL = "#8b9a9d"
+WALL = "#60737f"
 CEILING = "#eceae4"
-SKIRT = "#7c8a8d"
+SKIRT = "#54656f"
 PINE = (0.70, 0.445, 0.262, 1)
 R = random.Random(3)
 
