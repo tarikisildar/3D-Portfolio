@@ -107,15 +107,16 @@ async function get(url: string) {
  * request (about 2 s per blog page without these); in production pages are
  * already served from the ISR cache and these only speed up revalidation.
  *
- *  - Folder listings: kept LISTING_TTL_MS. They are how an edit is noticed:
- *    each file's modifiedTime comes from the listing.
- *  - File contents: keyed by id + modifiedTime, so an edited Doc is always
+ *  - Folder listings and Google Docs: kept KEPT_MS. A Doc's modifiedTime can
+ *    trail what has been typed, so it can't tell whether the text is current.
+ *  - Uploaded files: keyed by id + modifiedTime, so a replaced one is always
  *    refetched and an unchanged one never is. No expiry needed.
  */
-const LISTING_TTL_MS = 15_000;
+const KEPT_MS = process.env.NODE_ENV === 'development' ? 2000 : 15_000;
 const MAX_CACHED_FILES = 60;
 
 const listings = new Map<string, { at: number; files: Promise<DriveFile[]> }>();
+const docs = new Map<string, { at: number; text: Promise<string> }>();
 const contents = new Map<string, Promise<string | Buffer>>();
 
 /** Remember a file's contents, dropping the oldest once the cache is full. */
@@ -134,7 +135,7 @@ function remember<T extends string | Buffer>(key: string, load: () => Promise<T>
 /** Everything directly inside a folder, not in the bin (cached briefly; see above). */
 export function listFolder(folderId: string): Promise<DriveFile[]> {
   const hit = listings.get(folderId);
-  if (hit && Date.now() - hit.at < LISTING_TTL_MS) return hit.files;
+  if (hit && Date.now() - hit.at < KEPT_MS) return hit.files;
   const files = fetchFolder(folderId).catch((error) => {
     listings.delete(folderId);
     throw error;
@@ -165,12 +166,23 @@ async function fetchFolder(folderId: string): Promise<DriveFile[]> {
   return files;
 }
 
+function readDoc(id: string): Promise<string> {
+  const hit = docs.get(id);
+  if (hit && Date.now() - hit.at < KEPT_MS) return hit.text;
+  const text = get(`${API}/files/${id}/export?mimeType=text%2Fmarkdown`)
+    .then((res) => res.text())
+    .catch((error) => {
+      docs.delete(id);
+      throw error;
+    });
+  docs.set(id, { at: Date.now(), text });
+  return text;
+}
+
 /** A Google Doc as Markdown, or a plain text/Markdown file's contents. */
 export function readText(file: DriveFile): Promise<string> {
-  const url =
-    file.mimeType === DOC_MIME
-      ? `${API}/files/${file.id}/export?mimeType=text%2Fmarkdown`
-      : `${API}/files/${file.id}?alt=media&supportsAllDrives=true`;
+  if (file.mimeType === DOC_MIME) return readDoc(file.id);
+  const url = `${API}/files/${file.id}?alt=media&supportsAllDrives=true`;
   return remember(`text:${file.id}:${file.modifiedTime}`, async () => (await get(url)).text());
 }
 
