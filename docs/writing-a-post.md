@@ -50,7 +50,7 @@ photo: pegnitz.jpg | The loop along the Pegnitz at 7am
   their metadata (including location) when it serves them.
 - **Songs:** in Spotify, *Share → Copy link*, then add a line
   `spotify: <link> | <caption>` where the player should appear. The caption is
-  optional. Songs, albums, playlists, artists and podcast episodes all work,
+  optional. Above the title, it opens the post. Songs, albums, playlists, artists and podcast episodes all work,
   in travel-log days too. Nothing is loaded from Spotify until a reader
   presses play; many readers only get a preview (always on phones and in
   Safari).

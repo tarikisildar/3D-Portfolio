@@ -127,7 +127,8 @@ export function splitHeader(raw: string) {
 /**
  * `photo: race.jpg | caption` lines -> Markdown images, with a run of them
  * (blank lines between allowed) merged into one paragraph so it renders as a
- * grid. `spotify:` lines -> an element PostMarkdown puts a player in. Also repairs Markdown images whose brackets a Doc export escaped.
+ * grid. `spotify:` lines -> an element PostMarkdown puts a player in. Also
+ * repairs Markdown images whose brackets a Doc export escaped.
  */
 function normaliseBody(body: string) {
   const out: string[] = [];
@@ -193,9 +194,12 @@ const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
 function parseIndex(slug: string, raw: string) {
   const { fields, rest } = splitHeader(raw);
-  const lines = rest.replace(/^\s+/, '').split('\n');
-  const title = unescape(lines[0].replace(/^#+\s*/, '').trim());
-  const body = normaliseBody(lines.slice(1).join('\n'));
+  const lines = rest.split('\n');
+  // A song or photo above the title opens the post; it is not the title.
+  const at = lines.findIndex((l) => l.trim() && !/^(photo|spotify)\s*:/i.test(l.trim()));
+  const [heading] = at < 0 ? [''] : lines.splice(at, 1);
+  const title = unescape(heading.replace(/^#+\s*/, '').trim());
+  const body = normaliseBody(lines.join('\n'));
   return {
     slug,
     title,
