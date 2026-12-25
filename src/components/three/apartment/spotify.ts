@@ -3,7 +3,8 @@
  * https://developer.spotify.com/documentation/embeds/references/iframe-api
  *
  * Nothing here runs, and nothing is asked of Spotify, before openPlayer() is
- * called, which happens when a visitor has picked a tape. The player is shown
+ * called, which happens when a visitor has picked a tape, or pressed play on a
+ * song in a post. The player is shown
  * as it comes: not covered, cropped or restyled, as Spotify's terms ask.
  */
 
@@ -72,12 +73,29 @@ function loadApi() {
 export type PlayerNews = 'ready' | 'playing' | 'paused' | 'refused' | 'lost'
 export type Player = { play: () => void; pause: () => void; close: () => void }
 
+/** Everything that can be heard, by what silences it: one at a time. */
+const heard = new Set<() => void>()
+
+/** Lets others silence this. Returns how to say that it has started, and how to leave. */
+export function takeTurns(silence: () => void) {
+  heard.add(silence)
+  return {
+    started() {
+      for (const other of heard) if (other !== silence) other()
+    },
+    leave() {
+      heard.delete(silence)
+    },
+  }
+}
+
 /** Puts a player for `uri` into `host`, and tells what becomes of it. */
 export function openPlayer(host: HTMLElement, uri: string, tell: (news: PlayerNews) => void): Player {
   let controller: Controller | null = null
   let closed = false
   let ready = false
   let begun = false
+  let sounding = false
   /** What it was last asked to do, until it has done it. */
   let asked: 'play' | 'pause' | null = null
   let timer = 0
@@ -96,14 +114,29 @@ export function openPlayer(host: HTMLElement, uri: string, tell: (news: PlayerNe
       const refused = asked === 'play'
       window.clearTimeout(timer)
       asked = null
+      sounding = false
       say(refused ? 'refused' : 'paused')
     } else if (data.position > 0 && asked !== 'pause') {
       if (asked) window.clearTimeout(timer)
       asked = null
       begun = true
+      if (!sounding) turns.started()
+      sounding = true
       say('playing')
     }
   }
+
+  const pause = () => {
+    if (!controller || !ready) return
+    asked = 'pause'
+    controller.pause()
+    after(SETTLING, () => {
+      asked = null
+    })
+  }
+  const turns = takeTurns(() => {
+    if (sounding || asked === 'play') pause()
+  })
 
   after(PATIENCE, () => say('lost'))
   loadApi().then(
@@ -139,16 +172,10 @@ export function openPlayer(host: HTMLElement, uri: string, tell: (news: PlayerNe
         say('refused')
       })
     },
-    pause() {
-      if (!controller || !ready) return
-      asked = 'pause'
-      controller.pause()
-      after(SETTLING, () => {
-        asked = null
-      })
-    },
+    pause,
     close() {
       closed = true
+      turns.leave()
       window.clearTimeout(timer)
       controller?.destroy()
       host.replaceChildren()

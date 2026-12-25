@@ -24,6 +24,8 @@ import { findPostFolder, listPostFiles, listPostFolders, pictureSize, readPostTe
  * a Google Doc on a phone), or Markdown `![Somewhere on the course](./race.jpg)`.
  * Several photo lines in a row become a grid.
  *
+ * Songs: a line `spotify: <link to a song, album or playlist> | caption`.
+ *
  * The full guide, including Drive setup, is docs/writing-a-post.md.
  */
 
@@ -84,6 +86,14 @@ const ENTRY_NAME = /^(\d{4}-\d{2}-\d{2})(?:[\s_-]+(.*))?$/;
 const HEADER_KEYS = /^(date|category|draft|place|title)\s*:\s*(.*)$/i;
 const MEDIA_NAME = /^(.+?\.(?:jpe?g|png|webp|gif|avif|heic|heif|svg|mp4))\s*(?:[|—–-]\s*)?(.*)$/i;
 
+/**
+ * The last address in a `spotify:` line: a Doc may export a link as
+ * [address](address), or as [title](address) after turning it into a chip.
+ */
+const SPOTIFY_LINE =
+  /^spotify\s*:(?:.*[^a-z])?(track|album|playlist|artist|episode|show)[/:]([a-z0-9]{22})(?![a-z0-9])\S*\s*(?:[|—–-]\s*(.*))?$/i;
+const attribute = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
 /** Google Docs' Markdown export escapes punctuation (race\_1.jpg); undo it where it matters. */
 const unescape = (s: string) => s.replace(/\\([\\`*_{}[\]()#+\-.!|>~])/g, '$1');
 
@@ -117,7 +127,7 @@ export function splitHeader(raw: string) {
 /**
  * `photo: race.jpg | caption` lines -> Markdown images, with a run of them
  * (blank lines between allowed) merged into one paragraph so it renders as a
- * grid. Also repairs Markdown images whose brackets a Doc export escaped.
+ * grid. `spotify:` lines -> an element PostMarkdown puts a player in. Also repairs Markdown images whose brackets a Doc export escaped.
  */
 function normaliseBody(body: string) {
   const out: string[] = [];
@@ -135,6 +145,12 @@ function normaliseBody(body: string) {
     }
     if (!line && run.length) continue;
     flush();
+    const song = unescape(line).match(SPOTIFY_LINE);
+    if (song) {
+      const [, kind, id, caption = ''] = song;
+      out.push('', `<div data-spotify="${kind.toLowerCase()}/${id}" data-caption="${attribute(caption.trim())}"></div>`, '');
+      continue;
+    }
     out.push(raw.replace(/!\\\[(.*?)\\\]\\?\((.*?)\\?\)/g, (_, alt, url) => `![${alt}](${unescape(url)})`));
   }
   flush();

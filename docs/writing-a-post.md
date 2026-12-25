@@ -48,6 +48,12 @@ photo: pegnitz.jpg | The loop along the Pegnitz at 7am
   where it should appear. Several `photo:` lines in a row become a grid.
   Photos can come straight off the phone: the site shrinks them and removes
   their metadata (including location) when it serves them.
+- **Songs:** in Spotify, *Share → Copy link*, then add a line
+  `spotify: <link> | <caption>` where the player should appear. The caption is
+  optional. Songs, albums, playlists, artists and podcast episodes all work,
+  in travel-log days too. Nothing is loaded from Spotify until a reader
+  presses play; many readers only get a preview (always on phones and in
+  Safari).
 - iPhone photos in HEIC format may not display; if one doesn't, set the
   camera to *Most Compatible* or export it as JPEG.
 
@@ -98,7 +104,8 @@ What Claude should do:
 3. Write in your words: tidy, don't invent facts, places or opinions.
 4. Put `place:` (and `title:` if given) at the top, then the text, then a
    `photo: <file> | <caption>` line for each photo you uploaded, using the
-   exact file names in the folder.
+   exact file names in the folder. A song is a `spotify: <link> | <caption>`
+   line, with the link you gave; never a guessed one.
 5. Leave `draft: true` in a new post's `index` unless you said to publish.
 
 ---
