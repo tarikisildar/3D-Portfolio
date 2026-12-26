@@ -13,6 +13,7 @@ import { findPostFolder, listPostFiles, listPostFolders, pictureSize, readPostTe
  *
  *   date: 2026-09-26          index only; orders the blog
  *   category: Running         index only
+ *   cover: race.jpg           index only; the picture for lists and link previews
  *   place: Berlin             days only
  *   title: …                  days only
  *   draft: true               hides it on the live site
@@ -56,7 +57,7 @@ export type BlogPostMeta = {
   /** Travel logs only: how many days have entries, and the date of the latest. */
   entryCount: number;
   updated?: string;
-  /** First photo in the post, or in a log's earliest day that has one. */
+  /** The `cover:` photo, else the first in the post, or in a log's earliest day that has one. */
   photo?: PostPhoto;
   /** Travel logs only: every day with an entry, oldest first. */
   route: RouteDay[];
@@ -83,7 +84,7 @@ export type BlogPost = BlogPostMeta & {
 
 /** "2026-10-02", "2026-10-02-2", "2026-10-02 evening". */
 const ENTRY_NAME = /^(\d{4}-\d{2}-\d{2})(?:[\s_-]+(.*))?$/;
-const HEADER_KEYS = /^(date|category|draft|place|title)\s*:\s*(.*)$/i;
+const HEADER_KEYS = /^(date|category|cover|draft|place|title)\s*:\s*(.*)$/i;
 const MEDIA_NAME = /^(.+?\.(?:jpe?g|png|webp|gif|avif|heic|heif|svg|mp4))\s*(?:[|—–-]\s*)?(.*)$/i;
 
 /**
@@ -176,6 +177,13 @@ function firstPhoto(slug: string, body: string): PostPhoto | undefined {
   return undefined;
 }
 
+/** The photo a `cover:` line names. None if the folder has no such photo, so a typo never shows a broken picture. */
+function coverPhoto(slug: string, files: PostFile[], cover?: string): PostPhoto | undefined {
+  const name = cover?.match(MEDIA_NAME)?.[1].replace(/^\.\//, '').toLowerCase();
+  const file = files.find((f) => f.kind === 'media' && f.name.toLowerCase() === name);
+  return file && !/\.(mp4|svg)$/i.test(file.name) ? { src: resolvePostUrl(slug, file.name), alt: '' } : undefined;
+}
+
 /** A log's entries by day: two entries on one date are one stop. */
 function routeOf(slug: string, entries: LogEntry[]): RouteDay[] {
   const days: RouteDay[] = [];
@@ -207,6 +215,7 @@ function parseIndex(slug: string, raw: string) {
     excerpt: firstParagraph(body),
     date: fields.date || undefined,
     category: fields.category || undefined,
+    cover: fields.cover || undefined,
     draft: fields.draft === 'true',
   };
 }
@@ -252,7 +261,7 @@ async function load(slug: string): Promise<BlogPost | null> {
   const index = files.find((f) => f.kind === 'text' && f.base.toLowerCase() === 'index');
   if (!index) return null;
 
-  const post = parseIndex(slug, await readPostText(index));
+  const { cover, ...post } = parseIndex(slug, await readPostText(index));
   const entries = await readEntries(files, post.date);
   const route = routeOf(slug, entries);
   return {
@@ -262,7 +271,7 @@ async function load(slug: string): Promise<BlogPost | null> {
     entries,
     entryCount: route.length,
     route,
-    photo: firstPhoto(slug, post.body) ?? route.find((d) => d.photo)?.photo,
+    photo: coverPhoto(slug, files, cover) ?? firstPhoto(slug, post.body) ?? route.find((d) => d.photo)?.photo,
     updated: entries.at(-1)?.date,
     readTime: `${Math.max(1, Math.round(words([post.body, ...entries.map((e) => e.body)].join(' ')) / 230))} min read`,
   };
