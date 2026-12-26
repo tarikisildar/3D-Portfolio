@@ -29,6 +29,7 @@ A Google Doc named **index** inside the post's folder:
 ```
 date: 2026-10-12
 category: Running
+cover: pegnitz-upright.jpg
 draft: true
 
 Best running routes              ← the title: the first line after the header
@@ -48,6 +49,11 @@ photo: pegnitz.jpg | The loop along the Pegnitz at 7am
   where it should appear. Several `photo:` lines in a row become a grid.
   Photos can come straight off the phone: the site shrinks them and removes
   their metadata (including location) when it serves them.
+- **Main picture:** the blog list and link previews show the post's first
+  photo. To choose another, upload it into the post's folder and add
+  `cover: <file name>` to the header lines at the top. It doesn't appear in the
+  text. The list crops it to an upright 4:5, so an upright picture works best.
+  If no photo has that name, the first photo is used.
 - **Songs:** in Spotify, *Share → Copy link*, then add a line
   `spotify: <link> | <caption>` where the player should appear. The caption is
   optional. Above the title, it opens the post. Songs, albums, playlists, artists and podcast episodes all work,
