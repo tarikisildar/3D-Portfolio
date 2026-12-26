@@ -14,6 +14,9 @@ const LOOKS = [3500, 9000]
  * week's copy. Their visit has set the new one going, so this fetches it as
  * soon as it is there. Where they have scrolled to and what they have open
  * stays as it is.
+ *
+ * While developing it looks again whenever the tab is come back to, so a post
+ * can be written in one tab and read in the other.
  */
 export function Freshen({ madeAt }: { madeAt: number }) {
   const router = useRouter()
@@ -23,5 +26,17 @@ export function Freshen({ madeAt }: { madeAt: number }) {
     const timers = LOOKS.map((wait) => window.setTimeout(() => router.refresh(), wait))
     return () => timers.forEach((timer) => window.clearTimeout(timer))
   }, [madeAt, router])
+  useEffect(() => {
+    if (process.env.NODE_ENV !== 'development') return
+    const look = () => {
+      if (!document.hidden) router.refresh()
+    }
+    document.addEventListener('visibilitychange', look)
+    window.addEventListener('focus', look)
+    return () => {
+      document.removeEventListener('visibilitychange', look)
+      window.removeEventListener('focus', look)
+    }
+  }, [router])
   return null
 }

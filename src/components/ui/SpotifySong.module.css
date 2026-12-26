@@ -1,0 +1,81 @@
+/* As high as Spotify's player, so that nothing moves when it takes the card's place. */
+.place {
+  position: relative;
+  height: 80px;
+}
+
+.host {
+  height: 100%;
+}
+
+.host iframe {
+  display: block;
+}
+
+.card {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  height: 100%;
+  padding: 0 1.25rem;
+  border: 1px solid var(--ink);
+  background: var(--plaster-lift);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.card:hover {
+  background: var(--plaster-deep);
+}
+
+.play {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--live-ink);
+}
+
+.words {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.title {
+  overflow: hidden;
+  font-weight: 600;
+  font-size: 1.0625rem;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note,
+.wait {
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  color: var(--ink-soft);
+}
+
+.song .wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  border: 1px solid var(--rule-soft);
+  pointer-events: none;
+}
+
+.song figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.song figcaption span:empty {
+  display: none;
+}

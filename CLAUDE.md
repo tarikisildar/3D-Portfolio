@@ -13,7 +13,8 @@ or edit Google Docs through the Drive connector (`index` for a post, a Doc
 named `YYYY-MM-DD` for a travel-log day), write in the owner's words without
 inventing anything, header lines (`date:`, `category:`, `place:`, `title:`,
 `draft: true`) at the top, and `photo: <exact file name> | <caption>` lines
-for photos the owner uploaded to that folder. Photos can't be uploaded by
+for photos the owner uploaded to that folder. `spotify: <link> | <caption>`
+puts in a song, with a link the owner gave. Photos can't be uploaded by
 Claude; ask the owner to add them with the Drive app.
 
 ## Other guides

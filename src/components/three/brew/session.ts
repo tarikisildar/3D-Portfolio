@@ -41,8 +41,8 @@ export class Session {
   private pointer = { x: 0, y: 0 }
   private keyboard: Thing | null = null
   size = { width: 1, height: 1 }
-  /** What the sheet covers: the foot of the stage, or on a wide one its left. */
-  private cover = { foot: 120, left: 0 }
+  /** What the words cover: the foot of the stage, or on a wide one its left and its top. */
+  private cover = { foot: 120, left: 0, top: 0 }
   private framed = ''
   private stamp = ''
   private now = 0
@@ -74,9 +74,9 @@ export class Session {
     this.table?.reset()
     this.wake()
   }
-  setCover(foot: number, left: number) {
-    if (foot === this.cover.foot && left === this.cover.left) return
-    this.cover = { foot, left }
+  setCover(foot: number, left: number, top: number) {
+    if (foot === this.cover.foot && left === this.cover.left && top === this.cover.top) return
+    this.cover = { foot, left, top }
     this.framed = ''
     this.wake()
   }
@@ -139,7 +139,7 @@ export class Session {
     // Never under the bar, nor past the edges of the stage.
     return {
       x0: Math.max(10, x0),
-      y0: Math.max(TOP - 4, y0),
+      y0: Math.max(TOP - 4, this.cover.top + 10, y0),
       x1: Math.min(this.size.width - 10, x1),
       y1: Math.min((rigState.stage || this.size.height) - 10, y1),
     }
@@ -330,15 +330,16 @@ export class Session {
     const { width } = this.size
     const stage = rigState.stage || this.size.height
     const view = viewFor(this.sim.stage)
-    const key = [this.sim.stage === 'rest' ? 'pour' : view.at.join(), width, stage, this.cover.foot, this.cover.left].join()
+    const key = [this.sim.stage === 'rest' ? 'pour' : view.at.join(), width, stage, this.cover.foot, this.cover.left, this.cover.top].join()
     if (key === this.framed || !this.table) return
     this.framed = key
     brew.aim(shotOf(view, this.table.root, width, stage, this.cover))
   }
 }
 
-function shotOf({ at, size, turn, tilt }: View, root: THREE.Object3D, width: number, stage: number, { foot, left }: { foot: number; left: number }): Shot {
-  const free = { x0: left + 14, x1: width - 14, y0: TOP, y1: Math.max(TOP + 80, stage - foot - 10) }
+function shotOf({ at, size, turn, tilt }: View, root: THREE.Object3D, width: number, stage: number, { foot, left, top }: { foot: number; left: number; top: number }): Shot {
+  const y0 = Math.max(TOP, top + 14)
+  const free = { x0: left + 14, x1: width - 14, y0, y1: Math.max(y0 + 80, stage - foot - 10) }
   const slope = Math.tan(THREE.MathUtils.degToRad(fovForAspect(FOV, width / stage)) / 2)
   // Pixels per metre at which the whole of it just fits.
   // Never so far back that the other side of the kitchen gets in the way.

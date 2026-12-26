@@ -1,4 +1,4 @@
-import { BLOOM, DOSE, HALFWAY, HOT, JUG, TOTAL, type Sim, type Stage, type Verdict } from './sim'
+import { BLOOM, DOSE, HALFWAY, HOT, JUG, TOTAL, type Sim, type Stage, type Thing, type Verdict } from './sim'
 
 /** Everything the game says. */
 
@@ -10,7 +10,7 @@ export const stepOf = (stage: Stage) => STEP_OF[stage]
 
 /** The one thing to do now. */
 export function lineFor(sim: Sim, touch: boolean): string {
-  const press = touch ? 'Press' : 'Hold'
+  const press = touch ? 'Press and hold' : 'Hold'
   switch (sim.stage) {
     case 'weigh':
       if (sim.weight < DOSE - 0.8) return sim.weight < 1 ? `${press} the bag to tip out beans. ${DOSE} grams.` : `Up to ${DOSE} grams. Tap for a few at a time.`
@@ -24,7 +24,7 @@ export function lineFor(sim: Sim, touch: boolean): string {
       if (sim.heating && sim.temperature >= HOT - 1.5) return `The water is at ${HOT}. Switch it off when you like.`
       return sim.ground > 0.4 ? 'About halfway.' : 'Turn the crank. Round and round.'
     case 'heat':
-      return sim.temperature < HOT - 5 ? `Now wait for the water. Switch off at ${HOT} °C.` : sim.temperature < HOT - 0.5 ? `Get ready. Off at ${HOT} °C.` : 'Now.'
+      return sim.temperature < HOT - 5 ? `Now wait for the water. Switch off at ${HOT} °C.` : sim.temperature < HOT - 0.5 ? `Get ready. Off at ${HOT} °C.` : 'Now. Switch the kettle off.'
     case 'fill':
       return sim.jug > 0 && sim.jug < JUG ? 'Keep going, up to the top.' : `${press} the kettle to fill the gooseneck.`
     case 'filter':
@@ -49,6 +49,28 @@ export function lineFor(sim: Sim, touch: boolean): string {
       return 'Now it only has to run through.'
     case 'done':
       return 'Coffee.'
+  }
+}
+
+/** On the thing itself: what to do with it, in a word or two. Nothing while it is being done, or while there is waiting to do. */
+export function tagFor(sim: Sim, thing: Thing, touch: boolean): string {
+  if (sim.isHeld(thing)) return ''
+  const hold = touch ? 'Press and hold' : 'Hold'
+  const click = touch ? 'Tap' : 'Click'
+  switch (thing) {
+    case 'bag':
+      return hold
+    case 'crank':
+      return 'Drag in circles'
+    case 'kettle':
+      if (sim.stage === 'fill') return hold
+      return sim.stage === 'heat' && sim.temperature < HOT - 0.5 ? '' : click
+    case 'pour': {
+      const upTo = sim.stage === 'bloom' ? BLOOM - 6 : (sim.stage === 'first' ? HALFWAY : TOTAL) - 12
+      return sim.water > upTo || sim.deep > 2.6 ? '' : `${hold} to pour`
+    }
+    default:
+      return click
   }
 }
 

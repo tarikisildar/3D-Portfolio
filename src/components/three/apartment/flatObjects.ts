@@ -1,7 +1,7 @@
 import type { TapeId } from '@/data/chapters'
 import { getPulse, isMuted, onMutedChange, play, preload, startLoop, stopLoop } from '@/utils/roomAudio'
 import { registerRoomObject } from './roomObjects'
-import { openPlayer, type Player, type PlayerNews } from './spotify'
+import { openPlayer, takeTurns, type Player, type PlayerNews } from './spotify'
 
 /** The things in the Nuremberg flat that do something. */
 
@@ -77,6 +77,11 @@ let told = false
 
 const isAlbum = () => Boolean(TAPES[deck.tape].spotify)
 
+/** Songs in blog posts and the mixtape silence each other; for an album its player sees to that. */
+const turns = takeTurns(() => {
+  if (deck.on && !isAlbum()) music.stop()
+})
+
 /** The play button goes down. */
 function press(pan: number) {
   steps = []
@@ -93,7 +98,9 @@ function press(pan: number) {
     return
   }
   void startLoop('boombox-loop').then((ok) => {
-    if (!ok && deck.on && !isAlbum()) turn({ on: false, trouble: 'lost' })
+    if (!deck.on || isAlbum()) return
+    if (ok) turns.started()
+    else turn({ on: false, trouble: 'lost' })
   })
 }
 
